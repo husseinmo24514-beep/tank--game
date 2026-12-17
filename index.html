@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>حرب الدبابات 3D</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#111;font-family:Tahoma,Arial,sans-serif;color:#fff}
+  canvas{display:block;cursor:none}
+  body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  input{-webkit-user-select:text;user-select:text}
+  #touch{position:fixed;inset:0;z-index:7;pointer-events:none}
+  .stick{position:fixed;bottom:26px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.16);border:3px solid rgba(255,255,255,.55);pointer-events:auto;touch-action:none}
+  .stick::after{content:attr(data-label);position:absolute;left:0;right:0;top:-24px;text-align:center;font-size:14px;color:#fff;text-shadow:0 1px 3px #000}
+  .stick .knob{position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 2px 6px rgba(0,0,0,.5);pointer-events:none}
+  #moveStick{left:24px}
+  #aimStick{right:24px}
+  #fireBtn{position:fixed;right:196px;bottom:40px;width:100px;height:100px;border-radius:50%;background:rgba(255,60,40,.55);border:3px solid rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;text-align:center;font-size:18px;line-height:1.3;pointer-events:auto;touch-action:none;text-shadow:0 1px 3px #000}
+  #fireBtn.down{background:rgba(255,60,40,.95)}
+  #hud{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:12px 16px;font-size:18px;text-shadow:0 2px 4px #000;pointer-events:none}
+  #hud span{background:rgba(0,0,0,.5);padding:5px 12px;border-radius:10px}
+  #banner{position:fixed;top:28%;left:0;right:0;text-align:center;font-size:40px;font-weight:bold;text-shadow:0 3px 8px #000;opacity:0;transition:opacity .4s;pointer-events:none}
+  #cross{position:fixed;left:0;top:0;width:38px;height:38px;margin:-19px 0 0 -19px;border:3px solid #ff2a1f;border-radius:50%;box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff;pointer-events:none;display:none;z-index:5}
+  #cross::before,#cross::after{content:"";position:absolute;background:#ff2a1f;box-shadow:0 0 0 1px #fff}
+  #cross::before{left:50%;top:-12px;bottom:-12px;width:2px;margin-left:-1px}
+  #cross::after{top:50%;left:-12px;right:-12px;height:2px;margin-top:-1px}
+  .overlay{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,20,10,.86);text-align:center;gap:12px;padding:20px}
+  .overlay h1{font-size:42px;color:#9be564}
+  .overlay p{font-size:17px;line-height:1.9;max-width:540px;color:#ddd}
+  button{font-family:inherit;font-size:20px;padding:11px 32px;border:0;border-radius:12px;background:#5fb832;color:#fff;cursor:pointer}
+  button:hover{background:#74d63f}
+  button.alt{background:#2e6fd8}button.alt:hover{background:#4a88ee}
+  button.gray{background:#555}button.gray:hover{background:#777}
+  input{font-family:inherit;font-size:22px;padding:10px 14px;border-radius:10px;border:2px solid #5fb832;background:#1b261b;color:#fff;text-align:center;width:150px;text-transform:uppercase;letter-spacing:4px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
+  kbd{background:#333;border-radius:5px;padding:1px 8px;border:1px solid #666}
+  .code{font-size:60px;letter-spacing:10px;color:#ffd84a;font-weight:bold}
+  .small{font-size:14px;color:#aaa;word-break:break-all}
+  #menuStatus{color:#ffb84a;min-height:24px}
+  #micBtn{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:20;font-size:16px;padding:9px 18px;background:#555;box-shadow:0 2px 8px #000}
+  #micBtn.on{background:#2fa84f}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="hud">
+  <span id="hp"></span><span id="wave"></span><span id="score"></span><span id="best"></span><span id="players"></span><span id="room" class="hidden"></span>
+</div>
+<div id="banner"></div>
+<div id="cross"></div>
+<div id="touch" class="hidden">
+  <div id="moveStick" class="stick" data-label="حركة"><div class="knob"></div></div>
+  <div id="aimStick" class="stick" data-label="تصويب"><div class="knob"></div></div>
+  <div id="fireBtn">🔥<br>اضرب</div>
+</div>
+<button id="micBtn" class="hidden">🔇 الميكروفون: مقفول</button>
+
+<div id="menu" class="overlay">
+  <h1>🪖 حرب الدبابات</h1>
+  <p>
+    <kbd>W A S D</kbd> أو الأسهم للحركة — حرّك الماوس للتصويب — <kbd>كليك</kbd> أو <kbd>Space</kbd> للضرب<br>
+    على الموبايل: لف الشاشة أفقي، وهتلاقي عصا حركة وعصا تصويب وزر ضرب.<br>دمّروا كل دبابات الأعداء في كل موجة. العبوا لوحدك أو مع أصحابك (تعاوني).
+  </p>
+  <div class="row">
+    <button id="soloBtn">لعب فردي</button>
+    <button id="hostBtn" class="alt">إنشاء غرفة مع الأصحاب</button>
+  </div>
+  <div class="row">
+    <input id="roomInput" maxlength="4" placeholder="الكود" autocomplete="off">
+    <button id="joinBtn" class="alt">انضم لغرفة</button>
+  </div>
+  <div id="menuStatus"></div>
+</div>
+
+<div id="lobby" class="overlay hidden">
+  <h1>الغرفة جاهزة ✅</h1>
+  <p>ابعت الكود أو الرابط لأصحابك، وأي حد يدخل هيظهر في اللعبة (حتى لو اللعبة بدأت). كل واحد يدوس زرار 🎤 تحت على الشمال (أو مفتاح M) عشان تتكلموا صوت.</p>
+  <div class="code" id="lobbyCode"></div>
+  <div class="small" id="lobbyLink"></div>
+  <div class="row"><button id="copyBtn" class="alt">نسخ الرابط</button></div>
+  <p>اللاعبين المتصلين: <b id="lobbyCount">1</b></p>
+  <div class="row">
+    <button id="lobbyStart">ابدأ اللعب</button>
+    <button id="lobbyCancel" class="gray">إلغاء</button>
+  </div>
+</div>
+
+<div id="waitOv" class="overlay hidden">
+  <h1>اتصلت ✅</h1>
+  <p>في انتظار المضيف يبدأ اللعبة…</p>
+  <button id="leaveBtn" class="gray">خروج</button>
+</div>
+
+<div id="over" class="overlay hidden">
+  <h1 style="color:#ff6b5a">انتهت اللعبة 💥</h1>
+  <p id="finalText"></p>
+  <button id="restartBtn">العب تاني</button>
+  <button id="overMenuBtn" class="gray">القائمة الرئيسية</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+(() => {
+  const ARENA = 45, PREFIX = 'tankwar3d-';
+  const PCOL = [0x4a8f2a, 0x2e6fd8, 0xe6c229, 0x9b59b6, 0x1abc9c, 0xecf0f1, 0xff69b4, 0x8d6e63];
+  const $ = id => document.getElementById(id);
+  const show = id => $(id).classList.remove('hidden');
+  const hide = id => $(id).classList.add('hidden');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const angDiff = (a, b) => ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  const r2 = v => Math.round(v * 100) / 100;
+
+  // ================= المشهد =================
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x87b7e0);
+  scene.fog = new THREE.Fog(0x87b7e0, 70, 150);
+  const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 300);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  document.body.appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a50, 0.75));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 120 });
+  scene.add(sun, sun.target);
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(ARENA * 2 + 20, ARENA * 2 + 20),
+    new THREE.MeshLambertMaterial({ color: 0xc9b57e }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const grid = new THREE.GridHelper(ARENA * 2, 30, 0x9c8a55, 0xb8a46c);
+  grid.position.y = 0.02;
+  scene.add(grid);
+
+  // ================= الخريطة (بنفس الـ seed عند كل اللاعبين) =================
+  const obstacles = [];
+  let mapMeshes = [];
+  function rng(seed) {
+    return () => {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function addBox(x, z, w, d, h, color) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+    m.position.set(x, h / 2, z);
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+    mapMeshes.push(m);
+    obstacles.push({ x, z, hw: w / 2, hd: d / 2 });
+  }
+  function buildMap(seed) {
+    mapMeshes.forEach(m => { scene.remove(m); m.geometry.dispose(); m.material.dispose(); });
+    mapMeshes = []; obstacles.length = 0;
+    const W = ARENA * 2 + 4;
+    addBox(0, -ARENA - 1, W, 2, 3, 0x6b6b6b);
+    addBox(0, ARENA + 1, W, 2, 3, 0x6b6b6b);
+    addBox(-ARENA - 1, 0, 2, W, 3, 0x6b6b6b);
+    addBox(ARENA + 1, 0, 2, W, 3, 0x6b6b6b);
+    const R = rng(seed), cols = [0x7a7468, 0x8b6b4a, 0x5f6b5a];
+    for (let i = 0; i < 18; i++) {
+      const x = (R() * 2 - 1) * (ARENA - 8), z = (R() * 2 - 1) * (ARENA - 8);
+      const w = 3 + R() * 4, d = 3 + R() * 4, h = 2.2 + R() * 1.5;
+      if (Math.hypot(x, z) < 12) continue;
+      addBox(x, z, w, d, h, cols[i % 3]);
+    }
+  }
+
+  // ================= الصوت =================
+  let audioCtx = null;
+  function getCtx() { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
+  function playSfx(freq, dur, type = 'square', vol = 0.06) {
+    try {
+      getCtx();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime;
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t0);
+      o.frequency.exponentialRampToValueAtTime(Math.max(30, freq / 3), t0 + dur);
+      g.gain.setValueAtTime(vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(t0 + dur);
+    } catch (e) {}
+  }
+
+  // ================= الشبكة والحالة =================
+  const net = { mode: 'solo', peer: null, conn: null, code: '' };
+  const peers = new Map();          // المضيف: pid -> {conn, inp, pid}
+  let nextPid = 1, myPid = 0, mapSeed = 1;
+  let state = 'menu';               // menu | wait | play | over
+  let score = 0, wave = 0, best = 0, clearedTimer = -1, wasAlive = false;
+  try { best = +localStorage.getItem('tankBest') || 0; } catch (e) {}
+  const evq = [];                   // أحداث (انفجارات/صوت/رسائل) تتبعت للأصحاب
+
+  function boom(x, y, z, n, size, color) {
+    fxBoom(x, y, z, n, size, color);
+    if (net.mode === 'host' && peers.size && evq.length < 200) evq.push(['b', r2(x), r2(y), r2(z), n, size, color]);
+  }
+  function sfx(f, d, type, v) {
+    playSfx(f, d, type, v);
+    if (net.mode === 'host' && peers.size && evq.length < 200) evq.push(['s', f, d, type, v]);
+  }
+  function say(txt) {
+    showBanner(txt);
+    if (net.mode === 'host' && peers.size) evq.push(['m', txt]);
+  }
+  function handleEv(e) {
+    if (e[0] === 'b') fxBoom(e[1], e[2], e[3], e[4], e[5], e[6]);
+    else if (e[0] === 's') playSfx(e[1], e[2], e[3], e[4]);
+    else if (e[0] === 'm') showBanner(e[1]);
+  }
+
+  let touchMode = matchMedia('(pointer: coarse)').matches;
+  function applyTouchUI() {
+    $('touch').classList.toggle('hidden', !(touchMode && state === 'play'));
+    $('cross').style.display = state === 'play' && !touchMode ? 'block' : 'none';
+  }
+  function setState(s) { state = s; applyTouchUI(); }
+  function screens(which) { ['menu', 'lobby', 'waitOv', 'over'].forEach(hide); if (which) show(which); }
+  function showBanner(txt) {
+    const b = $('banner');
+    b.textContent = txt; b.style.opacity = 1;
+    clearTimeout(showBanner.t);
+    showBanner.t = setTimeout(() => b.style.opacity = 0, 1900);
+  }
+
+  // ================= الدبابات =================
+  const tanks = [];
+  const tankById = new Map();   // عند الأصدقاء فقط
+  let idc = 0;
+
+  function makeLabel(text) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 72;
+    const x = c.getContext('2d');
+    x.font = 'bold 40px Tahoma,Arial'; x.textAlign = 'center';
+    x.lineWidth = 7; x.strokeStyle = '#000'; x.strokeText(text, 128, 50);
+    x.fillStyle = '#fff'; x.fillText(text, 128, 50);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+    sp.scale.set(5, 1.4, 1); sp.renderOrder = 5;
+    return sp;
+  }
+
+  function makeTank(color) {
+    const g = new THREE.Group(), mats = [];
+    const mat = c => { const m = new THREE.MeshLambertMaterial({ color: c }); mats.push(m); return m; };
+    const add = (parent, geo, m, x, y, z) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(x, y, z); mesh.castShadow = true; parent.add(mesh);
+    };
+    add(g, new THREE.BoxGeometry(2.2, 0.8, 3.4), mat(color), 0, 0.75, 0);
+    add(g, new THREE.BoxGeometry(0.6, 0.75, 3.9), mat(0x222222), -1.3, 0.4, 0);
+    add(g, new THREE.BoxGeometry(0.6, 0.75, 3.9), mat(0x222222), 1.3, 0.4, 0);
+    const turret = new THREE.Group();
+    turret.position.y = 1.3;
+    add(turret, new THREE.BoxGeometry(1.5, 0.6, 1.7), mat(color), 0, 0.15, 0);
+    const bGeo = new THREE.CylinderGeometry(0.15, 0.18, 2.4, 10);
+    bGeo.rotateX(Math.PI / 2);
+    add(turret, bGeo, mat(0x333333), 0, 0.1, 1.7);
+    g.add(turret);
+    scene.add(g);
+    return { g, turret, mats };
+  }
+
+  function newTank(o) {
+    const t = Object.assign(makeTank(o.col), {
+      id: o.id !== undefined ? o.id : ++idc, pid: o.pid, isP: o.pid >= 0, col: o.col,
+      x: o.x, z: o.z, h: o.h || 0, aim: o.aim || 0, tx: o.x, tz: o.z, th: o.h || 0, ta: o.aim || 0,
+      hp: o.hp, maxhp: o.hp, r: 1.8, cd: 0, flash: 0, alive: true,
+      speed: o.speed || 9, reload: 0.45, st: 0, sd: 1
+    });
+    if (t.isP) {
+      const sp = makeLabel(t.pid === myPid ? 'أنت' : 'لاعب ' + (t.pid + 1));
+      sp.position.y = 3.8; t.g.add(sp);
+    }
+    tanks.push(t);
+    syncTank(t, 0);
+    return t;
+  }
+
+  let localAim = 0;
+  function syncTank(t, dt) {
+    if (net.mode === 'client') {
+      const k = Math.min(1, dt * 14);
+      t.x += (t.tx - t.x) * k; t.z += (t.tz - t.z) * k;
+      t.h += angDiff(t.h, t.th) * k; t.aim += angDiff(t.aim, t.ta) * k;
+      if (t.pid === myPid) t.aim = localAim;
+    }
+    t.g.position.set(t.x, 0, t.z);
+    t.g.rotation.y = t.h;
+    t.turret.rotation.y = t.aim - t.h;
+  }
+  function flashTank(t) { t.flash = 0.12; t.mats.forEach(m => m.emissive.setHex(0xff2200)); }
+  function tickFlash(dt) {
+    for (const t of tanks) if (t.flash > 0) {
+      t.flash -= dt;
+      if (t.flash <= 0) t.mats.forEach(m => m.emissive.setHex(0));
+    }
+  }
+
+  function hitsObstacle(x, z, r) {
+    for (const o of obstacles) {
+      const cx = clamp(x, o.x - o.hw, o.x + o.hw), cz = clamp(z, o.z - o.hd, o.z + o.hd);
+      if ((x - cx) ** 2 + (z - cz) ** 2 < r * r) return true;
+    }
+    return false;
+  }
+  function blocked(t, x, z) {
+    if (hitsObstacle(x, z, t.r)) return true;
+    for (const o of tanks) if (o !== t && o.alive && Math.hypot(o.x - x, o.z - z) < t.r + o.r) return true;
+    return false;
+  }
+  function moveTank(t, dx, dz) {
+    if (!blocked(t, t.x + dx, t.z)) t.x += dx;
+    if (!blocked(t, t.x, t.z + dz)) t.z += dz;
+  }
+  function drive(t, th, dt) {
+    const d = angDiff(t.h, th), step = 4 * dt;
+    t.h += clamp(d, -step, step);
+    const s = t.speed * Math.max(0, Math.cos(d)) * dt;
+    moveTank(t, Math.sin(t.h) * s, Math.cos(t.h) * s);
+  }
+
+  // ================= الطلقات والمؤثرات =================
+  const bullets = [], cBullets = new Map(), particles = [];
+  const bulletGeo = new THREE.SphereGeometry(0.25, 8, 8);
+  const partGeo = new THREE.SphereGeometry(0.3, 6, 6);
+  const matP = new THREE.MeshBasicMaterial({ color: 0xffee55 });
+  const matE = new THREE.MeshBasicMaterial({ color: 0xff5533 });
+
+  function fxBoom(x, y, z, n, size, color) {
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color, transparent: true }));
+      m.position.set(x, y, z);
+      scene.add(m);
+      const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 8;
+      particles.push({ m, vx: Math.cos(a) * sp, vy: 2 + Math.random() * 7, vz: Math.sin(a) * sp,
+        life: 0.5 + Math.random() * 0.4, max: 0.9, size });
+    }
+  }
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt; p.vy -= 12 * dt;
+      p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
+      const k = Math.max(0, p.life / p.max);
+      p.m.scale.setScalar(p.size * k + 0.01);
+      p.m.material.opacity = k;
+      if (p.life <= 0 || p.m.position.y < 0) { scene.remove(p.m); p.m.material.dispose(); particles.splice(i, 1); }
+    }
+  }
+
+  function fire(t, spread = 0) {
+    if (t.cd > 0 || !t.alive) return;
+    t.cd = t.reload;
+    const a = t.aim + (Math.random() - 0.5) * spread;
+    const m = new THREE.Mesh(bulletGeo, t.isP ? matP : matE);
+    const sx = t.x + Math.sin(a) * 2.9, sz = t.z + Math.cos(a) * 2.9;
+    m.position.set(sx, 1.4, sz);
+    scene.add(m);
+    bullets.push({ id: ++idc, m, x: sx, z: sz, vx: Math.sin(a) * 42, vz: Math.cos(a) * 42, owner: t, life: 2 });
+    boom(sx, 1.4, sz, 4, 0.5, 0xffcc66);
+    sfx(t.isP ? 220 : 150, 0.18, 'sawtooth', 0.05);
+  }
+
+  function damage(t) {
+    t.hp--;
+    flashTank(t);
+    sfx(100, 0.12, 'square', 0.06);
+    if (t.hp > 0) return;
+    t.alive = false;
+    scene.remove(t.g);
+    boom(t.x, 1.2, t.z, 28, 1, 0xff8822);
+    boom(t.x, 1.2, t.z, 14, 1.4, 0x555555);
+    sfx(70, 0.6, 'sawtooth', 0.1);
+    if (t.isP) {
+      if (peers.size) say('لاعب ' + (t.pid + 1) + ' اتدمر 💥');
+      if (!tanks.some(o => o.alive && o.isP)) endGame();
+    } else score += 100;
+  }
+
+  // ================= الموجات =================
+  const playerPids = () => [0, ...peers.keys()];
+
+  function spawnPlayer(pid) {
+    let x = 0, z = 0, tries = 0;
+    do {
+      x = (Math.random() * 2 - 1) * 10; z = (Math.random() * 2 - 1) * 10;
+    } while ((hitsObstacle(x, z, 2.6) || tanks.some(o => o.alive && Math.hypot(o.x - x, o.z - z) < 4)) && ++tries < 60);
+    return newTank({ pid, x, z, hp: 6, col: PCOL[pid % PCOL.length], speed: 9 });
+  }
+
+  function spawnWave() {
+    wave++;
+    const np = playerPids().length;
+    const n = 2 + wave + (np - 1) * 2;
+    const players = tanks.filter(t => t.isP);
+    for (let i = 0; i < n; i++) {
+      let x, z, tries = 0;
+      do {
+        x = (Math.random() * 2 - 1) * (ARENA - 4); z = (Math.random() * 2 - 1) * (ARENA - 4);
+      } while ((hitsObstacle(x, z, 2.5) || players.some(p => Math.hypot(p.x - x, p.z - z) < 26)) && ++tries < 80);
+      const e = newTank({ pid: -1, x, z, hp: wave >= 4 ? 3 : 2, col: i % 2 ? 0xc0392b : 0xd35400,
+        speed: 4.5 + Math.min(wave, 8) * 0.3, h: Math.random() * 6.28, aim: Math.random() * 6.28 });
+      e.reload = Math.max(1.2, 2.6 - wave * 0.12);
+      e.cd = 1 + Math.random() * 2;
+    }
+    for (const pid of playerPids()) {
+      const t = tanks.find(o => o.pid === pid && o.alive);
+      if (!t) spawnPlayer(pid); else if (t.hp < t.maxhp) t.hp++;
+    }
+    say('الموجة ' + wave);
+  }
+
+  function waveLogic(dt) {
+    if (state !== 'play' || net.mode === 'client') return;
+    if (!tanks.some(t => t.alive && !t.isP)) {
+      if (clearedTimer < 0) { clearedTimer = 2.5; say('أحسنت! 💪'); }
+      clearedTimer -= dt;
+      if (clearedTimer <= 0) { clearedTimer = -1; spawnWave(); }
+    }
+  }
+
+  function clearWorld() {
+    tanks.forEach(t => scene.remove(t.g)); tanks.length = 0;
+    bullets.forEach(b => scene.remove(b.m)); bullets.length = 0;
+    cBullets.forEach(b => scene.remove(b.m)); cBullets.clear();
+    tankById.clear();
+  }
+
+  function startGame() {   // فردي أو مضيف
+    mapSeed = (Math.random() * 1e9) | 0;
+    buildMap(mapSeed); clearWorld();
+    score = 0; wave = 0; clearedTimer = -1; wasAlive = false;
+    screens(null); setState('play');
+    playerPids().forEach(spawnPlayer);
+    if (net.mode === 'host') broadcast({ t: 'start', seed: mapSeed });
+    spawnWave();
+  }
+
+  function endGame() {
+    setState('over');
+    if (score > best) { best = score; try { localStorage.setItem('tankBest', best); } catch (e) {} }
+    showOver();
+  }
+  function showOver() {
+    $('finalText').innerHTML = `وصلتوا للموجة <b>${wave}</b><br>النقاط: <b>${score}</b> — أفضل نتيجة: <b>${best}</b>`;
+    $('restartBtn').classList.toggle('hidden', net.mode === 'client');
+    setTimeout(() => { if (state === 'over') show('over'); }, 900);
+  }
+
+  // ================= التحكم =================
+  const keys = {};
+  let firing = false;
+  const mouse = new THREE.Vector2();
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if (k === ' ') { firing = true; e.preventDefault(); }
+  });
+  addEventListener('keyup', e => {
+    const k = e.key.toLowerCase();
+    keys[k] = false;
+    if (k === ' ') firing = false;
+  });
+  renderer.domElement.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') firing = true; });
+  addEventListener('pointerdown', e => {
+    const t = e.pointerType === 'touch';
+    if (t !== touchMode) { touchMode = t; applyTouchUI(); }
+  }, true);
+  addEventListener('mouseup', () => { firing = false; });
+  addEventListener('blur', () => { firing = false; for (const k in keys) keys[k] = false; });
+  addEventListener('mousemove', e => {
+    mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    const c = $('cross');
+    c.style.left = e.clientX + 'px'; c.style.top = e.clientY + 'px';
+  });
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  // ----- أزرار اللمس -----
+  const touchMove = { x: 0, y: 0 };
+  let touchFire = false, touchAim = 0, touchAimUsed = false;
+  function bindStick(el, onMove, onEnd) {
+    const knob = el.firstElementChild;
+    let pid = null;
+    const upd = e => {
+      const r = el.getBoundingClientRect();
+      let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2), dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+      const m = Math.hypot(dx, dy);
+      if (m > 1) { dx /= m; dy /= m; }
+      knob.style.transform = `translate(${dx * 45}px,${dy * 45}px)`;
+      onMove(dx, dy);
+    };
+    el.addEventListener('pointerdown', e => { pid = e.pointerId; el.setPointerCapture(pid); upd(e); e.preventDefault(); });
+    el.addEventListener('pointermove', e => { if (e.pointerId === pid) upd(e); });
+    const end = e => { if (e.pointerId !== pid) return; pid = null; knob.style.transform = ''; onEnd(); };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
+  bindStick($('moveStick'), (x, y) => { touchMove.x = x; touchMove.y = y; }, () => { touchMove.x = touchMove.y = 0; });
+  bindStick($('aimStick'), (x, y) => { if (Math.hypot(x, y) > 0.2) { touchAim = Math.atan2(x, y); touchAimUsed = true; } }, () => {});
+  const fb = $('fireBtn');
+  fb.addEventListener('pointerdown', e => { touchFire = true; fb.classList.add('down'); fb.setPointerCapture(e.pointerId); e.preventDefault(); });
+  const fbEnd = () => { touchFire = false; fb.classList.remove('down'); };
+  fb.addEventListener('pointerup', fbEnd); fb.addEventListener('pointercancel', fbEnd);
+
+  function readInput() {
+    let ix = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
+    let iz = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
+    if (Math.hypot(touchMove.x, touchMove.y) > 0.25) { ix = touchMove.x; iz = touchMove.y; }
+    return { ix, iz, aim: localAim, fire: firing || touchFire };
+  }
+  const myTank = () => tanks.find(t => t.pid === myPid && t.alive);
+  const focusTank = () => myTank() || tanks.find(t => t.isP && t.alive);
+
+  const raycaster = new THREE.Raycaster();
+  const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1);
+  const hitPt = new THREE.Vector3();
+  function updateAim() {
+    const me = myTank();
+    if (!me) return;
+    if (touchMode) { localAim = touchAimUsed ? touchAim : me.h; return; }
+    raycaster.setFromCamera(mouse, camera);
+    if (raycaster.ray.intersectPlane(aimPlane, hitPt)) localAim = Math.atan2(hitPt.x - me.x, hitPt.z - me.z);
+  }
+
+  // ================= محاكاة المضيف / الفردي =================
+  function updateEnemy(e, dt, targets) {
+    let tg = targets[0], bd = 1e9;
+    for (const p of targets) { const dd = Math.hypot(p.x - e.x, p.z - e.z); if (dd < bd) { bd = dd; tg = p; } }
+    const dx = tg.x - e.x, dz = tg.z - e.z, d = bd || 1;
+    e.st -= dt;
+    if (e.st < 0) { e.st = 2 + Math.random() * 2; e.sd = Math.random() < 0.5 ? -1 : 1; }
+    const nx = dx / d, nz = dz / d;
+    let mx, mz;
+    if (d > 24) { mx = nx; mz = nz; }
+    else if (d < 12) { mx = -nx; mz = -nz; }
+    else { mx = -nz * e.sd; mz = nx * e.sd; }
+    drive(e, Math.atan2(mx, mz), dt);
+    const diff = angDiff(e.aim, Math.atan2(dx, dz)), step = (1.6 + wave * 0.1) * dt;
+    e.aim += clamp(diff, -step, step);
+    if (Math.abs(diff) < 0.15 && d < 38) fire(e, 0.22);
+  }
+
+  function update(dt) {
+    if (state === 'play') {
+      for (const t of tanks) {
+        if (!t.alive || !t.isP) continue;
+        const inp = t.pid === 0 ? readInput() : (peers.get(t.pid) || {}).inp;
+        if (!inp) continue;
+        if (inp.ix || inp.iz) drive(t, Math.atan2(inp.ix, inp.iz), dt);
+        t.aim = inp.aim;
+        if (inp.fire) fire(t, 0.02);
+      }
+    }
+    const targets = tanks.filter(t => t.alive && t.isP);
+    for (const t of tanks) {
+      if (!t.alive) continue;
+      t.cd -= dt;
+      if (!t.isP && state === 'play' && targets.length) updateEnemy(t, dt, targets);
+      syncTank(t, dt);
+    }
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
+      b.m.position.set(b.x, 1.4, b.z);
+      let dead = b.life <= 0;
+      if (!dead) for (const o of obstacles) {
+        if (Math.abs(b.x - o.x) < o.hw && Math.abs(b.z - o.z) < o.hd) { dead = true; boom(b.x, 1.4, b.z, 6, 0.5, 0xddd0a0); break; }
+      }
+      if (!dead) for (const t of tanks) {
+        if (!t.alive || t.isP === b.owner.isP) continue;
+        if (Math.hypot(t.x - b.x, t.z - b.z) < t.r * 0.95) { dead = true; boom(b.x, 1.4, b.z, 8, 0.6, 0xffaa33); damage(t); break; }
+      }
+      if (dead) { scene.remove(b.m); bullets.splice(i, 1); }
+    }
+    for (let i = tanks.length - 1; i >= 0; i--) if (!tanks[i].alive) tanks.splice(i, 1);
+  }
+
+  // ================= الأصدقاء: استقبال اللقطات =================
+  function clientTick(dt) {
+    tanks.forEach(t => syncTank(t, dt));
+    cBullets.forEach(b => { b.x += b.vx * dt; b.z += b.vz * dt; b.m.position.set(b.x, 1.4, b.z); });
+  }
+
+  function applySnap(s) {
+    if (state === 'wait' && s.st === 'play') { screens(null); setState('play'); wasAlive = false; }
+    if (state === 'play' && s.st === 'over') {
+      wave = s.w; score = s.sc;
+      if (score > best) { best = score; try { localStorage.setItem('tankBest', best); } catch (e) {} }
+      setState('over'); showOver(); return;
+    }
+    if (state !== 'play') return;
+    wave = s.w; score = s.sc;
+    const seen = new Set();
+    for (const [id, pid, x, z, h, aim, hp, col] of s.tk) {
+      seen.add(id);
+      let t = tankById.get(id);
+      if (!t) { t = newTank({ id, pid, x, z, h, aim, hp, col }); tankById.set(id, t); }
+      else { if (hp < t.hp) flashTank(t); t.hp = hp; }
+      t.tx = x; t.tz = z; t.th = h; t.ta = aim;
+    }
+    for (const [id, t] of tankById) if (!seen.has(id)) {
+      scene.remove(t.g); tankById.delete(id);
+      const i = tanks.indexOf(t); if (i >= 0) tanks.splice(i, 1);
+    }
+    const bs = new Set();
+    for (const [id, x, z, vx, vz, own] of s.bl) {
+      bs.add(id);
+      let b = cBullets.get(id);
+      if (!b) { const m = new THREE.Mesh(bulletGeo, own ? matP : matE); scene.add(m); b = { m }; cBullets.set(id, b); }
+      b.x = x; b.z = z; b.vx = vx; b.vz = vz;
+    }
+    for (const [id, b] of cBullets) if (!bs.has(id)) { scene.remove(b.m); cBullets.delete(id); }
+    s.ev.forEach(handleEv);
+  }
+
+  // ================= الاتصال (PeerJS / WebRTC) =================
+  const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const genCode = () => Array.from({ length: 4 }, () => CODE_CH[Math.floor(Math.random() * CODE_CH.length)]).join('');
+  const status = t => { $('menuStatus').textContent = t; };
+  function broadcast(msg) { peers.forEach(p => { if (p.conn.open) p.conn.send(msg); }); }
+
+  // ================= الصوت الجماعي (ميكروفون) =================
+  let voiceOut = null, micGain = null, micStream = null, micOn = false;
+  const voiceCalls = new Map(), voiceEls = new Map();
+  function outStream() {   // ستريم صوتي ثابت: صامت لحد ما الميكروفون يتفعّل
+    if (!voiceOut) {
+      const c = getCtx();
+      voiceOut = c.createMediaStreamDestination();
+      micGain = c.createGain(); micGain.gain.value = 0; micGain.connect(voiceOut);
+    }
+    return voiceOut.stream;
+  }
+  function attachCall(call) {
+    voiceCalls.set(call.peer, call);
+    call.on('stream', s => {
+      let a = voiceEls.get(call.peer);
+      if (!a) { a = new Audio(); a.autoplay = true; voiceEls.set(call.peer, a); }
+      a.srcObject = s; a.play().catch(() => {});
+    });
+    const drop = () => {
+      if (voiceCalls.get(call.peer) === call) voiceCalls.delete(call.peer);
+      const a = voiceEls.get(call.peer);
+      if (a) { a.srcObject = null; voiceEls.delete(call.peer); }
+    };
+    call.on('close', drop); call.on('error', drop);
+  }
+  function setupVoice(peer) { peer.on('call', call => { call.answer(outStream()); attachCall(call); }); }
+  function callRoster(roster) {   // اللاعب برقم أكبر هو اللي بيتصل بالأقل
+    for (const e of roster)
+      if (e.pid < myPid && !voiceCalls.has(e.id) && net.peer) attachCall(net.peer.call(e.id, outStream()));
+  }
+  function sendRoster() {
+    if (net.mode !== 'host' || !net.peer) return;
+    broadcast({ t: 'voice', roster: [{ pid: 0, id: net.peer.id }, ...[...peers.values()].map(p => ({ pid: p.pid, id: p.conn.peer }))] });
+  }
+  async function toggleMic() {
+    const b = $('micBtn');
+    try {
+      if (!micStream) {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        outStream();
+        getCtx().createMediaStreamSource(micStream).connect(micGain);
+        micOn = true;
+      } else micOn = !micOn;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      micGain.gain.value = micOn ? 1 : 0;
+      b.textContent = micOn ? '🎤 الميكروفون: شغّال' : '🔇 الميكروفون: مقفول';
+      b.classList.toggle('on', micOn);
+    } catch (e) { b.textContent = '⚠️ المتصفح منع الميكروفون'; }
+  }
+  function closeVoice() {
+    voiceCalls.forEach(c => { try { c.close(); } catch (e) {} });
+    voiceCalls.clear();
+    voiceEls.forEach(a => { a.srcObject = null; });
+    voiceEls.clear();
+    $('micBtn').classList.add('hidden');
+  }
+  $('micBtn').onclick = toggleMic;
+  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'm' && !e.repeat && net.mode !== 'solo' && e.target.tagName !== 'INPUT') toggleMic(); });
+  addEventListener('pointerdown', () => {
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    voiceEls.forEach(a => a.play().catch(() => {}));
+  });
+
+  function resetNet(msg) {
+    closeVoice();
+    try { if (net.peer) net.peer.destroy(); } catch (e) {}
+    net.peer = null; net.conn = null; net.mode = 'solo'; net.code = '';
+    peers.clear(); nextPid = 1; myPid = 0; evq.length = 0;
+    clearWorld(); setState('menu'); screens('menu');
+    $('room').classList.add('hidden');
+    status(msg || '');
+  }
+
+  function hostRoom(n = 0) {
+    if (typeof Peer === 'undefined') { status('مكتبة الأونلاين متحملتش، اتأكد من النت'); return; }
+    status('بيجهّز الغرفة...');
+    net.mode = 'host'; myPid = 0;
+    const code = genCode();
+    const peer = net.peer = new Peer(PREFIX + code);
+    setupVoice(peer);
+    peer.on('open', () => {
+      net.code = code;
+      $('micBtn').classList.remove('hidden');
+      const link = location.origin + location.pathname + '?room=' + code;
+      $('lobbyCode').textContent = code;
+      $('lobbyLink').textContent = link;
+      $('room').textContent = 'الغرفة: ' + code; $('room').classList.remove('hidden');
+      $('lobbyCount').textContent = 1;
+      mapSeed = (Math.random() * 1e9) | 0; buildMap(mapSeed);
+      screens('lobby');
+    });
+    peer.on('error', e => {
+      if (e.type === 'unavailable-id' && n < 5) { peer.destroy(); hostRoom(n + 1); }
+      else resetNet('مشكلة في الاتصال: ' + e.type);
+    });
+    peer.on('connection', onGuest);
+  }
+
+  function onGuest(conn) {
+    let rec = null;
+    conn.on('open', () => {
+      const pid = nextPid++;
+      rec = { pid, conn, inp: { ix: 0, iz: 0, aim: 0, fire: false } };
+      peers.set(pid, rec);
+      conn.send({ t: 'hello', pid, seed: mapSeed });
+      sendRoster();
+      if (state === 'play') { spawnPlayer(pid); say('لاعب ' + (pid + 1) + ' دخل اللعبة 👋'); }
+      $('lobbyCount').textContent = playerPids().length;
+    });
+    conn.on('data', d => {
+      if (!rec || !d || d.t !== 'in') return;
+      rec.inp = { ix: clamp(+d.ix || 0, -1, 1), iz: clamp(+d.iz || 0, -1, 1),
+        aim: Number.isFinite(+d.aim) ? +d.aim : 0, fire: !!d.fire };
+    });
+    conn.on('close', () => {
+      if (!rec) return;
+      peers.delete(rec.pid);
+      sendRoster();
+      const t = tanks.find(o => o.pid === rec.pid && o.alive);
+      if (t) { t.alive = false; scene.remove(t.g); }
+      $('lobbyCount').textContent = playerPids().length;
+    });
+  }
+
+  function joinRoom(code) {
+    code = (code || '').trim().toUpperCase();
+    if (code.length !== 4) { status('اكتب كود الغرفة (4 حروف)'); return; }
+    if (typeof Peer === 'undefined') { status('مكتبة الأونلاين متحملتش، اتأكد من النت'); return; }
+    status('بيتصل بالغرفة...');
+    net.mode = 'client';
+    let joined = false;
+    const peer = net.peer = new Peer();
+    setupVoice(peer);
+    const timeout = setTimeout(() => {
+      if (!joined) resetNet('مقدرش يتصل. اتأكد من الكود، وممكن الشبكة بتمنع الاتصال المباشر.');
+    }, 15000);
+    peer.on('open', () => {
+      const c = net.conn = peer.connect(PREFIX + code, { serialization: 'json' });
+      c.on('data', m => {
+        if (m.t === 'hello') {
+          joined = true; clearTimeout(timeout);
+          myPid = m.pid; mapSeed = m.seed; buildMap(m.seed); clearWorld();
+          $('room').textContent = 'الغرفة: ' + code; $('room').classList.remove('hidden');
+          $('micBtn').classList.remove('hidden');
+          setState('wait'); screens('waitOv');
+        } else if (m.t === 'voice') {
+          callRoster(m.roster);
+        } else if (m.t === 'start') {
+          buildMap(m.seed); clearWorld(); setState('wait'); screens('waitOv');
+        } else if (m.t === 'snap') applySnap(m);
+      });
+      c.on('close', () => { if (net.mode === 'client') resetNet('انقطع الاتصال بالمضيف'); });
+    });
+    peer.on('error', e => {
+      clearTimeout(timeout);
+      resetNet(e.type === 'peer-unavailable' ? 'الغرفة دي مش موجودة، راجع الكود' : 'مشكلة في الاتصال: ' + e.type);
+    });
+  }
+
+  function snapshot() {
+    return {
+      t: 'snap', st: state, w: wave, sc: score,
+      tk: tanks.filter(t => t.alive).map(t => [t.id, t.pid, r2(t.x), r2(t.z), r2(t.h), r2(t.aim), t.hp, t.col]),
+      bl: bullets.map(b => [b.id, r2(b.x), r2(b.z), r2(b.vx), r2(b.vz), b.owner.isP ? 1 : 0]),
+      ev: evq.splice(0)
+    };
+  }
+  setInterval(() => {   // المضيف يبعت اللقطات 20 مرة في الثانية
+    if (net.mode === 'host' && peers.size && (state === 'play' || state === 'over')) broadcast(snapshot());
+    else if (evq.length) evq.length = 0;
+  }, 50);
+  setInterval(() => {   // الصديق يبعت حركته
+    if (net.mode === 'client' && net.conn && net.conn.open && state === 'play') {
+      const i = readInput();
+      net.conn.send({ t: 'in', ix: r2(i.ix), iz: r2(i.iz), aim: r2(i.aim), fire: i.fire });
+    }
+  }, 33);
+
+  // ================= الأزرار =================
+  $('soloBtn').onclick = () => { net.mode = 'solo'; myPid = 0; startGame(); };
+  $('hostBtn').onclick = () => hostRoom();
+  $('joinBtn').onclick = () => joinRoom($('roomInput').value);
+  $('roomInput').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom($('roomInput').value); });
+  $('lobbyStart').onclick = startGame;
+  $('lobbyCancel').onclick = () => resetNet();
+  $('leaveBtn').onclick = () => resetNet();
+  $('overMenuBtn').onclick = () => resetNet();
+  $('restartBtn').onclick = startGame;
+  $('copyBtn').onclick = () => {
+    try { navigator.clipboard.writeText($('lobbyLink').textContent); $('copyBtn').textContent = 'اتنسخ ✔'; } catch (e) {}
+  };
+  const urlRoom = new URLSearchParams(location.search).get('room');
+  if (urlRoom) { $('roomInput').value = urlRoom.toUpperCase().slice(0, 4); setTimeout(() => joinRoom(urlRoom), 300); }
+
+  // ================= HUD واللوب =================
+  function updateHud() {
+    const me = myTank();
+    $('hp').textContent = me ? '❤'.repeat(Math.max(0, me.hp)) : '💀 استنى الموجة الجاية';
+    $('wave').textContent = 'الموجة ' + wave;
+    $('score').textContent = 'النقاط ' + score;
+    $('best').textContent = 'الأفضل ' + best;
+    const n = tanks.filter(t => t.isP && t.alive).length;
+    $('players').textContent = net.mode === 'solo' ? '' : 'اللاعبين: ' + n;
+    $('players').classList.toggle('hidden', net.mode === 'solo');
+  }
+
+  const clock = new THREE.Clock();
+  const camTarget = new THREE.Vector3();
+  function loop() {
+    requestAnimationFrame(loop);
+    const dt = Math.min(clock.getDelta(), 0.033);
+    if (state === 'play' || state === 'over') {
+      if (net.mode === 'client') clientTick(dt); else { update(dt); waveLogic(dt); }
+    }
+    tickFlash(dt); updateParticles(dt);
+    if (state === 'play') {
+      updateAim(); updateHud();
+      if (myTank()) wasAlive = true;
+      else if (wasAlive && net.mode !== 'solo') { wasAlive = false; showBanner('اتدمرت! استنى الموجة الجاية'); }
+    }
+    const f = focusTank();
+    if (f) {
+      camTarget.x += (f.x - camTarget.x) * Math.min(1, dt * 5);
+      camTarget.z += (f.z - camTarget.z) * Math.min(1, dt * 5);
+    }
+    camera.position.set(camTarget.x, 34, camTarget.z + 24);
+    camera.lookAt(camTarget.x, 0, camTarget.z);
+    sun.position.set(camTarget.x + 25, 50, camTarget.z + 15);
+    sun.target.position.set(camTarget.x, 0, camTarget.z);
+    renderer.render(scene, camera);
+  }
+  buildMap(1);
+  loop();
+})();
+</script>
+</body>
+</html>
