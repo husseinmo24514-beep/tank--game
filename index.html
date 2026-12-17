@@ -15,8 +15,8 @@
   .stick::after{content:attr(data-label);position:absolute;left:0;right:0;top:-24px;text-align:center;font-size:14px;color:#fff;text-shadow:0 1px 3px #000}
   .stick .knob{position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 2px 6px rgba(0,0,0,.5);pointer-events:none}
   #moveStick{left:24px}
-  #aimStick{right:24px}
-  #fireBtn{position:fixed;right:196px;bottom:40px;width:100px;height:100px;border-radius:50%;background:rgba(255,60,40,.55);border:3px solid rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;text-align:center;font-size:18px;line-height:1.3;pointer-events:auto;touch-action:none;text-shadow:0 1px 3px #000}
+  #aimStick{right:10px;bottom:150px;width:130px;height:130px}
+  #fireBtn{position:fixed;right:24px;bottom:26px;width:100px;height:100px;border-radius:50%;background:rgba(255,60,40,.55);border:3px solid rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;text-align:center;font-size:18px;line-height:1.3;pointer-events:auto;touch-action:none;text-shadow:0 1px 3px #000}
   #fireBtn.down{background:rgba(255,60,40,.95)}
   #hud{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:12px 16px;font-size:18px;text-shadow:0 2px 4px #000;pointer-events:none}
   #hud span{background:rgba(0,0,0,.5);padding:5px 12px;border-radius:10px}
@@ -38,8 +38,17 @@
   .code{font-size:60px;letter-spacing:10px;color:#ffd84a;font-weight:bold}
   .small{font-size:14px;color:#aaa;word-break:break-all}
   #menuStatus{color:#ffb84a;min-height:24px}
-  #micBtn{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:20;font-size:16px;padding:9px 18px;background:#555;box-shadow:0 2px 8px #000}
+  #micBtn{position:fixed;top:76px;left:12px;white-space:nowrap;z-index:20;font-size:16px;padding:9px 18px;background:#555;box-shadow:0 2px 8px #000}
   #micBtn.on{background:#2fa84f}
+  #mini{position:fixed;top:76px;left:50%;transform:translateX(-50%);width:120px;height:120px;border:2px solid rgba(255,255,255,.6);border-radius:8px;pointer-events:none;display:none;z-index:6}
+  @media (max-width:800px){#hud{font-size:13px;padding:8px 10px;gap:5px}#hud span{padding:3px 8px}}
+  @media (max-height:430px){.stick{width:120px;height:120px;bottom:16px}#aimStick{width:110px;height:110px;bottom:124px;right:14px}#fireBtn{width:90px;height:90px;bottom:16px;right:20px}#mini{width:100px;height:100px}}
+  .tbtn{font-size:14px;padding:8px 12px;background:#2b3a2b;border:2px solid #555;line-height:1.5;min-width:112px}
+  .tbtn:hover{background:#3b5a2b}
+  .tbtn.sel{border-color:#ffd84a;background:#4a6a2a}
+  .tbtn small{color:#cfd8c0}
+  .overlay{overflow-y:auto;justify-content:safe center}
+  @media (max-height:430px){.overlay h1{font-size:26px}.overlay p{font-size:14px;line-height:1.6}.overlay{gap:8px}}
   .hidden{display:none!important}
 </style>
 </head>
@@ -49,12 +58,13 @@
 </div>
 <div id="banner"></div>
 <div id="cross"></div>
+<canvas id="mini" width="240" height="240"></canvas>
 <div id="touch" class="hidden">
   <div id="moveStick" class="stick" data-label="حركة"><div class="knob"></div></div>
   <div id="aimStick" class="stick" data-label="تصويب"><div class="knob"></div></div>
   <div id="fireBtn">🔥<br>اضرب</div>
 </div>
-<button id="micBtn" class="hidden">🔇 الميكروفون: مقفول</button>
+<button id="micBtn" class="hidden">🎤 فعّل الميكروفون</button>
 
 <div id="menu" class="overlay">
   <h1>🪖 حرب الدبابات</h1>
@@ -62,6 +72,8 @@
     <kbd>W A S D</kbd> أو الأسهم للحركة — حرّك الماوس للتصويب — <kbd>كليك</kbd> أو <kbd>Space</kbd> للضرب<br>
     على الموبايل: لف الشاشة أفقي، وهتلاقي عصا حركة وعصا تصويب وزر ضرب.<br>دمّروا كل دبابات الأعداء في كل موجة. العبوا لوحدك أو مع أصحابك (تعاوني).
   </p>
+  <div class="small">اختار نوع دبابتك:</div>
+  <div id="typeRow" class="row"></div>
   <div class="row">
     <button id="soloBtn">لعب فردي</button>
     <button id="hostBtn" class="alt">إنشاء غرفة مع الأصحاب</button>
@@ -75,7 +87,7 @@
 
 <div id="lobby" class="overlay hidden">
   <h1>الغرفة جاهزة ✅</h1>
-  <p>ابعت الكود أو الرابط لأصحابك، وأي حد يدخل هيظهر في اللعبة (حتى لو اللعبة بدأت). كل واحد يدوس زرار 🎤 تحت على الشمال (أو مفتاح M) عشان تتكلموا صوت.</p>
+  <p>ابعت الكود أو الرابط لأصحابك، وأي حد يدخل هيظهر في اللعبة (حتى لو اللعبة بدأت). كل واحد يدوس زرار 🎤 فوق على الشمال (أو مفتاح M) عشان تتكلموا صوت.</p>
   <div class="code" id="lobbyCode"></div>
   <div class="small" id="lobbyLink"></div>
   <div class="row"><button id="copyBtn" class="alt">نسخ الرابط</button></div>
@@ -105,6 +117,15 @@
 (() => {
   const ARENA = 45, PREFIX = 'tankwar3d-';
   const PCOL = [0x4a8f2a, 0x2e6fd8, 0xe6c229, 0x9b59b6, 0x1abc9c, 0xecf0f1, 0xff69b4, 0x8d6e63];
+  const TYPES = {
+    light:  { player: 1, name: 'خفيفة',  desc: 'سريعة وضعيفة',      hp: 4,  speed: 12,  reload: 0.28, dmg: 1, bs: 42, life: 2,   sc: 0.85, bl: 2.4, pts: 100 },
+    medium: { player: 1, name: 'متوسطة', desc: 'متوازنة',           hp: 6,  speed: 9,   reload: 0.45, dmg: 1, bs: 42, life: 2,   sc: 1,    bl: 2.4, pts: 100 },
+    heavy:  { player: 1, name: 'ثقيلة',  desc: 'بطيئة وقوية',       hp: 10, speed: 6,   reload: 0.85, dmg: 2, bs: 38, life: 2,   sc: 1.25, bl: 2.8, bw: 1.5, pts: 100 },
+    sniper: { player: 1, name: 'قناص',   desc: 'طلقة قوية وبعيدة', hp: 4,  speed: 8,   reload: 1.2,  dmg: 3, bs: 80, life: 2.2, sc: 1,    bl: 3.8, pts: 100 },
+    scout:  { name: 'استطلاع', hp: 1, speed: 8,   reload: 2.2, dmg: 1, bs: 42, life: 2, sc: 0.8, bl: 2.4, pts: 100, col: 0xe67e22 },
+    grunt:  { name: 'عادية',   hp: 2, speed: 4.5, reload: 2.6, dmg: 1, bs: 42, life: 2, sc: 1,   bl: 2.4, pts: 100, col: 0xc0392b },
+    brute:  { name: 'عملاقة',  hp: 4, speed: 3.2, reload: 2.8, dmg: 2, bs: 38, life: 2, sc: 1.3, bl: 2.8, bw: 1.4, pts: 250, col: 0x7b241c }
+  };
   const $ = id => document.getElementById(id);
   const show = id => $(id).classList.remove('hidden');
   const hide = id => $(id).classList.add('hidden');
@@ -162,10 +183,10 @@
     mapMeshes.forEach(m => { scene.remove(m); m.geometry.dispose(); m.material.dispose(); });
     mapMeshes = []; obstacles.length = 0;
     const W = ARENA * 2 + 4;
-    addBox(0, -ARENA - 1, W, 2, 3, 0x6b6b6b);
-    addBox(0, ARENA + 1, W, 2, 3, 0x6b6b6b);
-    addBox(-ARENA - 1, 0, 2, W, 3, 0x6b6b6b);
-    addBox(ARENA + 1, 0, 2, W, 3, 0x6b6b6b);
+    addBox(0, -ARENA - 3, W, 6, 3, 0x6b6b6b);
+    addBox(0, ARENA + 3, W, 6, 3, 0x6b6b6b);
+    addBox(-ARENA - 3, 0, 6, W, 3, 0x6b6b6b);
+    addBox(ARENA + 3, 0, 6, W, 3, 0x6b6b6b);
     const R = rng(seed), cols = [0x7a7468, 0x8b6b4a, 0x5f6b5a];
     for (let i = 0; i < 18; i++) {
       const x = (R() * 2 - 1) * (ARENA - 8), z = (R() * 2 - 1) * (ARENA - 8);
@@ -198,6 +219,8 @@
   let nextPid = 1, myPid = 0, mapSeed = 1;
   let state = 'menu';               // menu | wait | play | over
   let score = 0, wave = 0, best = 0, clearedTimer = -1, wasAlive = false;
+  let myType = 'medium';
+  try { const v = localStorage.getItem('tankType'); if (TYPES[v] && TYPES[v].player) myType = v; } catch (e) {}
   try { best = +localStorage.getItem('tankBest') || 0; } catch (e) {}
   const evq = [];                   // أحداث (انفجارات/صوت/رسائل) تتبعت للأصحاب
 
@@ -223,6 +246,7 @@
   function applyTouchUI() {
     $('touch').classList.toggle('hidden', !(touchMode && state === 'play'));
     $('cross').style.display = state === 'play' && !touchMode ? 'block' : 'none';
+    $('mini').style.display = state === 'play' ? 'block' : 'none';
   }
   function setState(s) { state = s; applyTouchUI(); }
   function screens(which) { ['menu', 'lobby', 'waitOv', 'over'].forEach(hide); if (which) show(which); }
@@ -250,7 +274,7 @@
     return sp;
   }
 
-  function makeTank(color) {
+  function makeTank(color, spec) {
     const g = new THREE.Group(), mats = [];
     const mat = c => { const m = new THREE.MeshLambertMaterial({ color: c }); mats.push(m); return m; };
     const add = (parent, geo, m, x, y, z) => {
@@ -263,23 +287,28 @@
     const turret = new THREE.Group();
     turret.position.y = 1.3;
     add(turret, new THREE.BoxGeometry(1.5, 0.6, 1.7), mat(color), 0, 0.15, 0);
-    const bGeo = new THREE.CylinderGeometry(0.15, 0.18, 2.4, 10);
+    const bl = spec.bl, bw = spec.bw || 1;
+    const bGeo = new THREE.CylinderGeometry(0.15 * bw, 0.18 * bw, bl, 10);
     bGeo.rotateX(Math.PI / 2);
-    add(turret, bGeo, mat(0x333333), 0, 0.1, 1.7);
+    add(turret, bGeo, mat(0x333333), 0, 0.1, 1.7 + (bl - 2.4) / 2);
     g.add(turret);
+    g.scale.setScalar(spec.sc);
     scene.add(g);
     return { g, turret, mats };
   }
 
   function newTank(o) {
-    const t = Object.assign(makeTank(o.col), {
-      id: o.id !== undefined ? o.id : ++idc, pid: o.pid, isP: o.pid >= 0, col: o.col,
+    const spec = TYPES[o.type] || TYPES.medium;
+    const hp0 = o.hp !== undefined ? o.hp : spec.hp;
+    const t = Object.assign(makeTank(o.col, spec), {
+      id: o.id !== undefined ? o.id : ++idc, pid: o.pid, isP: o.pid >= 0, col: o.col, type: o.type || 'medium',
       x: o.x, z: o.z, h: o.h || 0, aim: o.aim || 0, tx: o.x, tz: o.z, th: o.h || 0, ta: o.aim || 0,
-      hp: o.hp, maxhp: o.hp, r: 1.8, cd: 0, flash: 0, alive: true,
-      speed: o.speed || 9, reload: 0.45, st: 0, sd: 1
+      hp: hp0, maxhp: Math.max(hp0, spec.hp), r: 1.8 * spec.sc, cd: 0, flash: 0, alive: true,
+      speed: o.speed || spec.speed, reload: spec.reload, dmg: spec.dmg, bs: spec.bs, life: spec.life,
+      tip: (2.9 + (spec.bl - 2.4)) * spec.sc, pts: spec.pts, st: 0, sd: 1
     });
     if (t.isP) {
-      const sp = makeLabel(t.pid === myPid ? 'أنت' : 'لاعب ' + (t.pid + 1));
+      const sp = makeLabel((t.pid === myPid ? 'أنت' : 'لاعب ' + (t.pid + 1)) + ' • ' + spec.name);
       sp.position.y = 3.8; t.g.add(sp);
     }
     tanks.push(t);
@@ -364,16 +393,16 @@
     t.cd = t.reload;
     const a = t.aim + (Math.random() - 0.5) * spread;
     const m = new THREE.Mesh(bulletGeo, t.isP ? matP : matE);
-    const sx = t.x + Math.sin(a) * 2.9, sz = t.z + Math.cos(a) * 2.9;
+    const sx = t.x + Math.sin(a) * t.tip, sz = t.z + Math.cos(a) * t.tip;
     m.position.set(sx, 1.4, sz);
     scene.add(m);
-    bullets.push({ id: ++idc, m, x: sx, z: sz, vx: Math.sin(a) * 42, vz: Math.cos(a) * 42, owner: t, life: 2 });
+    bullets.push({ id: ++idc, m, x: sx, z: sz, vx: Math.sin(a) * t.bs, vz: Math.cos(a) * t.bs, owner: t, dmg: t.dmg, life: t.life });
     boom(sx, 1.4, sz, 4, 0.5, 0xffcc66);
     sfx(t.isP ? 220 : 150, 0.18, 'sawtooth', 0.05);
   }
 
-  function damage(t) {
-    t.hp--;
+  function damage(t, n = 1) {
+    t.hp -= n;
     flashTank(t);
     sfx(100, 0.12, 'square', 0.06);
     if (t.hp > 0) return;
@@ -385,7 +414,7 @@
     if (t.isP) {
       if (peers.size) say('لاعب ' + (t.pid + 1) + ' اتدمر 💥');
       if (!tanks.some(o => o.alive && o.isP)) endGame();
-    } else score += 100;
+    } else score += t.pts;
   }
 
   // ================= الموجات =================
@@ -396,7 +425,8 @@
     do {
       x = (Math.random() * 2 - 1) * 10; z = (Math.random() * 2 - 1) * 10;
     } while ((hitsObstacle(x, z, 2.6) || tanks.some(o => o.alive && Math.hypot(o.x - x, o.z - z) < 4)) && ++tries < 60);
-    return newTank({ pid, x, z, hp: 6, col: PCOL[pid % PCOL.length], speed: 9 });
+    const type = pid === 0 ? myType : ((peers.get(pid) || {}).type || 'medium');
+    return newTank({ pid, x, z, col: PCOL[pid % PCOL.length], type });
   }
 
   function spawnWave() {
@@ -409,9 +439,12 @@
       do {
         x = (Math.random() * 2 - 1) * (ARENA - 4); z = (Math.random() * 2 - 1) * (ARENA - 4);
       } while ((hitsObstacle(x, z, 2.5) || players.some(p => Math.hypot(p.x - x, p.z - z) < 26)) && ++tries < 80);
-      const e = newTank({ pid: -1, x, z, hp: wave >= 4 ? 3 : 2, col: i % 2 ? 0xc0392b : 0xd35400,
-        speed: 4.5 + Math.min(wave, 8) * 0.3, h: Math.random() * 6.28, aim: Math.random() * 6.28 });
-      e.reload = Math.max(1.2, 2.6 - wave * 0.12);
+      const kind = wave >= 3 && i % 4 === 3 ? 'brute' : (i % 3 === 2 ? 'scout' : 'grunt');
+      const base = TYPES[kind];
+      const e = newTank({ pid: -1, x, z, type: kind, col: base.col,
+        hp: base.hp + (wave >= 4 && kind === 'grunt' ? 1 : 0) + (wave >= 6 && kind === 'brute' ? 1 : 0),
+        speed: base.speed + Math.min(wave, 8) * 0.25, h: Math.random() * 6.28, aim: Math.random() * 6.28 });
+      e.reload = Math.max(base.reload * 0.55, base.reload - wave * 0.1);
       e.cd = 1 + Math.random() * 2;
     }
     for (const pid of playerPids()) {
@@ -502,7 +535,7 @@
       let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2), dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
       const m = Math.hypot(dx, dy);
       if (m > 1) { dx /= m; dy /= m; }
-      knob.style.transform = `translate(${dx * 45}px,${dy * 45}px)`;
+      knob.style.transform = `translate(${dx * r.width * 0.3}px,${dy * r.width * 0.3}px)`;
       onMove(dx, dy);
     };
     el.addEventListener('pointerdown', e => { pid = e.pointerId; el.setPointerCapture(pid); upd(e); e.preventDefault(); });
@@ -583,7 +616,7 @@
       }
       if (!dead) for (const t of tanks) {
         if (!t.alive || t.isP === b.owner.isP) continue;
-        if (Math.hypot(t.x - b.x, t.z - b.z) < t.r * 0.95) { dead = true; boom(b.x, 1.4, b.z, 8, 0.6, 0xffaa33); damage(t); break; }
+        if (Math.hypot(t.x - b.x, t.z - b.z) < t.r * 0.95) { dead = true; boom(b.x, 1.4, b.z, 8, 0.6, 0xffaa33); damage(t, b.dmg); break; }
       }
       if (dead) { scene.remove(b.m); bullets.splice(i, 1); }
     }
@@ -606,10 +639,10 @@
     if (state !== 'play') return;
     wave = s.w; score = s.sc;
     const seen = new Set();
-    for (const [id, pid, x, z, h, aim, hp, col] of s.tk) {
+    for (const [id, pid, x, z, h, aim, hp, col, type] of s.tk) {
       seen.add(id);
       let t = tankById.get(id);
-      if (!t) { t = newTank({ id, pid, x, z, h, aim, hp, col }); tankById.set(id, t); }
+      if (!t) { t = newTank({ id, pid, x, z, h, aim, hp, col, type }); tankById.set(id, t); }
       else { if (hp < t.hp) flashTank(t); t.hp = hp; }
       t.tx = x; t.tz = z; t.th = h; t.ta = aim;
     }
@@ -679,7 +712,7 @@
       } else micOn = !micOn;
       if (audioCtx.state === 'suspended') audioCtx.resume();
       micGain.gain.value = micOn ? 1 : 0;
-      b.textContent = micOn ? '🎤 الميكروفون: شغّال' : '🔇 الميكروفون: مقفول';
+      b.textContent = micOn ? '🎤 شغّال (دوس للكتم)' : '🎤 فعّل الميكروفون';
       b.classList.toggle('on', micOn);
     } catch (e) { b.textContent = '⚠️ المتصفح منع الميكروفون'; }
   }
@@ -736,15 +769,22 @@
     let rec = null;
     conn.on('open', () => {
       const pid = nextPid++;
-      rec = { pid, conn, inp: { ix: 0, iz: 0, aim: 0, fire: false } };
+      rec = { pid, conn, type: 'medium', inp: { ix: 0, iz: 0, aim: 0, fire: false } };
       peers.set(pid, rec);
       conn.send({ t: 'hello', pid, seed: mapSeed });
       sendRoster();
-      if (state === 'play') { spawnPlayer(pid); say('لاعب ' + (pid + 1) + ' دخل اللعبة 👋'); }
       $('lobbyCount').textContent = playerPids().length;
     });
     conn.on('data', d => {
-      if (!rec || !d || d.t !== 'in') return;
+      if (!rec || !d) return;
+      if (d.t === 'hi') {
+        rec.type = TYPES[d.type] && TYPES[d.type].player ? d.type : 'medium';
+        if (state === 'play' && !tanks.some(o => o.pid === rec.pid && o.alive)) {
+          spawnPlayer(rec.pid); say('لاعب ' + (rec.pid + 1) + ' دخل اللعبة 👋');
+        }
+        return;
+      }
+      if (d.t !== 'in') return;
       rec.inp = { ix: clamp(+d.ix || 0, -1, 1), iz: clamp(+d.iz || 0, -1, 1),
         aim: Number.isFinite(+d.aim) ? +d.aim : 0, fire: !!d.fire };
     });
@@ -776,6 +816,7 @@
         if (m.t === 'hello') {
           joined = true; clearTimeout(timeout);
           myPid = m.pid; mapSeed = m.seed; buildMap(m.seed); clearWorld();
+          net.conn.send({ t: 'hi', type: myType });
           $('room').textContent = 'الغرفة: ' + code; $('room').classList.remove('hidden');
           $('micBtn').classList.remove('hidden');
           setState('wait'); screens('waitOv');
@@ -796,7 +837,7 @@
   function snapshot() {
     return {
       t: 'snap', st: state, w: wave, sc: score,
-      tk: tanks.filter(t => t.alive).map(t => [t.id, t.pid, r2(t.x), r2(t.z), r2(t.h), r2(t.aim), t.hp, t.col]),
+      tk: tanks.filter(t => t.alive).map(t => [t.id, t.pid, r2(t.x), r2(t.z), r2(t.h), r2(t.aim), t.hp, t.col, t.type]),
       bl: bullets.map(b => [b.id, r2(b.x), r2(b.z), r2(b.vx), r2(b.vz), b.owner.isP ? 1 : 0]),
       ev: evq.splice(0)
     };
@@ -813,6 +854,20 @@
   }, 33);
 
   // ================= الأزرار =================
+  function buildTypeRow() {
+    const row = $('typeRow');
+    row.innerHTML = '';
+    for (const k in TYPES) {
+      const T = TYPES[k];
+      if (!T.player) continue;
+      const b = document.createElement('button');
+      b.className = 'tbtn' + (k === myType ? ' sel' : '');
+      b.innerHTML = `<b>${T.name}</b><br>❤ ${T.hp} • 💥 ${T.dmg}<br><small>${T.desc}</small>`;
+      b.onclick = () => { myType = k; try { localStorage.setItem('tankType', k); } catch (e) {} buildTypeRow(); };
+      row.appendChild(b);
+    }
+  }
+  buildTypeRow();
   $('soloBtn').onclick = () => { net.mode = 'solo'; myPid = 0; startGame(); };
   $('hostBtn').onclick = () => hostRoom();
   $('joinBtn').onclick = () => joinRoom($('roomInput').value);
@@ -840,6 +895,27 @@
     $('players').classList.toggle('hidden', net.mode === 'solo');
   }
 
+  const mctx = $('mini').getContext('2d');
+  function drawMini() {
+    const S = 240, k = S / (ARENA * 2 + 4), c = S / 2;
+    mctx.clearRect(0, 0, S, S);
+    mctx.fillStyle = 'rgba(25,35,25,.6)'; mctx.fillRect(0, 0, S, S);
+    mctx.fillStyle = 'rgba(190,190,190,.85)';
+    for (const o of obstacles) {
+      if (o.hw > ARENA || o.hd > ARENA) continue;
+      mctx.fillRect(c + (o.x - o.hw) * k, c + (o.z - o.hd) * k, o.hw * 2 * k, o.hd * 2 * k);
+    }
+    for (const t of tanks) {
+      if (!t.alive) continue;
+      const me = t.pid === myPid;
+      mctx.beginPath();
+      mctx.arc(c + t.x * k, c + t.z * k, me ? 8 : 6, 0, 7);
+      mctx.fillStyle = t.isP ? '#' + PCOL[t.pid % PCOL.length].toString(16).padStart(6, '0') : '#ff3b30';
+      mctx.fill();
+      if (me) { mctx.strokeStyle = '#fff'; mctx.lineWidth = 3; mctx.stroke(); }
+    }
+  }
+
   const clock = new THREE.Clock();
   const camTarget = new THREE.Vector3();
   function loop() {
@@ -850,7 +926,7 @@
     }
     tickFlash(dt); updateParticles(dt);
     if (state === 'play') {
-      updateAim(); updateHud();
+      updateAim(); updateHud(); drawMini();
       if (myTank()) wasAlive = true;
       else if (wasAlive && net.mode !== 'solo') { wasAlive = false; showBanner('اتدمرت! استنى الموجة الجاية'); }
     }
