@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>حرب الدبابات 3D</title>
+<meta name="claude:search" content="لعبة دبابات ثلاثية الأبعاد تتلعب في المتصفح. تختار نوع دبابتك من قائمة فيها دبابات حديثة وكلاسيكية ومتخصصة، وتحارب موجات أعداء في ساحة فيها عوائق، لوحدك أو مع أصحابك في غرفة. فيها خريطة صغيرة وأزرار لمس للموبايل. شبيهة بألعاب Tank Trouble وأرينا الدبابات.">
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{touch-action:none;-webkit-text-size-adjust:100%;height:100%;overflow:hidden;background:#111;font-family:Tahoma,Arial,sans-serif;color:#fff}
@@ -128,11 +129,301 @@
   window.Peer || document.write('<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');
 </script>
 <script>
+if (!window.THREE) (function () {
+  // بديل خفيف بيشتغل بدون إنترنت: بيرسم نفس المشهد بـ Canvas 2D
+  const NEAR = 0.3;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+  class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+    set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+    setScalar(s) { this.x = this.y = this.z = s; return this; } }
+  class V2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } }
+  class Col { constructor(h = 0) { this.setHex(h); }
+    setHex(h) { this.r = (h >> 16) & 255; this.g = (h >> 8) & 255; this.b = h & 255; return this; } }
+
+  class Obj {
+    constructor() {
+      this.position = new V3(); this.rotation = { x: 0, y: 0, z: 0 }; this.scale = new V3(1, 1, 1);
+      this.children = []; this.parent = null; this.castShadow = false; this.receiveShadow = false; this.renderOrder = 0;
+    }
+    add(...o) { for (const c of o) { if (c.parent) c.parent.remove(c); c.parent = this; this.children.push(c); } return this; }
+    remove(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parent = null; } return this; }
+  }
+  class Group extends Obj {}
+  class Scene extends Obj { constructor() { super(); this.background = new Col(0x000000); this.fog = null; } }
+  class Fog { constructor(c, n, f) { this.color = new Col(c); this.near = n; this.far = f; } }
+  class HemisphereLight extends Obj {}
+  class DirectionalLight extends Obj {
+    constructor() { super(); this.target = new Obj(); this.shadow = { mapSize: { set() {} }, camera: {} }; }
+  }
+
+  class Geo {
+    constructor(v, f) { this.v = v; this.f = f; }
+    rotateX(a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      for (const p of this.v) { const y = p[1], z = p[2]; p[1] = y * c - z * s; p[2] = y * s + z * c; }
+      return this;
+    }
+    dispose() {}
+  }
+  class BoxGeometry extends Geo {
+    constructor(w, h, d) {
+      const x = w / 2, y = h / 2, z = d / 2;
+      super([[-x, -y, -z], [x, -y, -z], [x, y, -z], [-x, y, -z], [-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]],
+        [[0, 1, 2, 3], [4, 5, 6, 7], [0, 4, 7, 3], [1, 5, 6, 2], [0, 1, 5, 4], [3, 2, 6, 7]]);
+    }
+  }
+  class CylinderGeometry extends Geo {
+    constructor(rt, rb, h, seg = 8) {
+      seg = Math.min(seg, 10);
+      const v = [], f = [], top = [], bot = [];
+      for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; v.push([rt * Math.sin(a), h / 2, rt * Math.cos(a)]); }
+      for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; v.push([rb * Math.sin(a), -h / 2, rb * Math.cos(a)]); }
+      for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; f.push([i, j, seg + j, seg + i]); top.push(i); bot.push(seg + i); }
+      f.push(top, bot);
+      super(v, f);
+    }
+  }
+  class SphereGeometry extends Geo { constructor(r) { super([], []); this.sph = r; } }
+  class PlaneGeometry extends Geo { constructor(w, h) { super([[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0]], [[0, 1, 2, 3]]); this.plane = true; } }
+
+  class MatL { constructor(o = {}) { this.color = new Col(o.color || 0); this.emissive = new Col(0); this.opacity = 1; this.transparent = !!o.transparent; this.basic = false; } dispose() {} }
+  class MatB extends MatL { constructor(o) { super(o); this.basic = true; } }
+  class Mesh extends Obj { constructor(g, m) { super(); this.geometry = g; this.material = m; } }
+  class GridHelper extends Obj { constructor(size, div, c1, c2) { super(); this.grid = { size, div, c1: new Col(c1), c2: new Col(c2) }; } }
+  class SpriteMaterial { constructor(o = {}) { this.map = o.map; } }
+  class Sprite extends Obj { constructor(m) { super(); this.material = m; } }
+  class CanvasTexture { constructor(c) { this.image = c; } }
+
+  class PerspectiveCamera extends Obj {
+    constructor(fov, aspect) { super(); this.fov = fov; this.aspect = aspect; this._look = [0, 0, 0]; }
+    lookAt(x, y, z) { this._look = [x, y, z]; }
+    updateProjectionMatrix() {}
+  }
+  function basis(cam) {
+    const P = [cam.position.x, cam.position.y, cam.position.z];
+    const f = norm(sub(cam._look, P));
+    const r = norm(cross(f, [0, 1, 0]));
+    const u = cross(r, f);
+    return { P, f, r, u };
+  }
+  class Plane { constructor(n, c) { this.normal = n; this.constant = c; } }
+  class Raycaster {
+    constructor() { this.ray = { origin: new V3(), direction: new V3(),
+      intersectPlane: (pl, t) => {
+        const o = this.ray.origin, d = this.ray.direction, n = pl.normal;
+        const den = n.x * d.x + n.y * d.y + n.z * d.z;
+        if (Math.abs(den) < 1e-9) return null;
+        const k = -(n.x * o.x + n.y * o.y + n.z * o.z + pl.constant) / den;
+        if (k < 0) return null;
+        t.set(o.x + d.x * k, o.y + d.y * k, o.z + d.z * k);
+        return t;
+      } }; }
+    setFromCamera(ndc, cam) {
+      const { P, f, r, u } = basis(cam), th = Math.tan(cam.fov * Math.PI / 360);
+      const d = norm([f[0] + ndc.x * th * cam.aspect * r[0] + ndc.y * th * u[0],
+                      f[1] + ndc.x * th * cam.aspect * r[1] + ndc.y * th * u[1],
+                      f[2] + ndc.x * th * cam.aspect * r[2] + ndc.y * th * u[2]]);
+      this.ray.origin.set(P[0], P[1], P[2]); this.ray.direction.set(d[0], d[1], d[2]);
+    }
+  }
+  class Clock { constructor() { this.t = performance.now(); } getDelta() { const n = performance.now(), d = (n - this.t) / 1000; this.t = n; return d; } }
+
+  // ----- مصفوفات affine (3x4) -----
+  const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  const m3 = (A, B) => { const C = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C.push(A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]); return C; };
+  function mul(A, B) {
+    const C = new Array(12);
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) C[i * 4 + j] = A[i * 4] * B[j] + A[i * 4 + 1] * B[4 + j] + A[i * 4 + 2] * B[8 + j];
+      C[i * 4 + 3] = A[i * 4] * B[3] + A[i * 4 + 1] * B[7] + A[i * 4 + 2] * B[11] + A[i * 4 + 3];
+    }
+    return C;
+  }
+  function localM(o) {
+    const { x: rx, y: ry, z: rz } = o.rotation, s = o.scale;
+    const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
+    const R = m3(m3([1, 0, 0, 0, cx, -sx, 0, sx, cx], [cy, 0, sy, 0, 1, 0, -sy, 0, cy]), [cz, -sz, 0, sz, cz, 0, 0, 0, 1]);
+    return [R[0] * s.x, R[1] * s.y, R[2] * s.z, o.position.x, R[3] * s.x, R[4] * s.y, R[5] * s.z, o.position.y, R[6] * s.x, R[7] * s.y, R[8] * s.z, o.position.z];
+  }
+  const xf = (M, p) => [M[0] * p[0] + M[1] * p[1] + M[2] * p[2] + M[3], M[4] * p[0] + M[5] * p[1] + M[6] * p[2] + M[7], M[8] * p[0] + M[9] * p[1] + M[10] * p[2] + M[11]];
+  const colLen = (M, j) => Math.hypot(M[j], M[4 + j], M[8 + j]);
+
+  function clipNear(poly) {
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], ain = a[2] >= NEAR, bin = b[2] >= NEAR;
+      if (ain) out.push(a);
+      if (ain !== bin) { const t = (NEAR - a[2]) / (b[2] - a[2]); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]); }
+    }
+    return out;
+  }
+
+  class Renderer {
+    constructor() {
+      this.domElement = document.createElement('canvas');
+      this.ctx = this.domElement.getContext('2d');
+      this.shadowMap = { enabled: false }; this.pr = 1; this.w = 300; this.h = 150;
+    }
+    _apply() {
+      const c = this.domElement;
+      c.width = Math.round(this.w * this.pr); c.height = Math.round(this.h * this.pr);
+      c.style.width = this.w + 'px'; c.style.height = this.h + 'px';
+    }
+    setPixelRatio(r) { this.pr = Math.min(r, 1.5); this._apply(); }
+    setSize(w, h) { this.w = w; this.h = h; this._apply(); }
+
+    render(scene, cam) {
+      const ctx = this.ctx, W = this.w, H = this.h, pr = this.pr;
+      ctx.setTransform(pr, 0, 0, pr, 0, 0);
+      const css = c => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+      const bg = scene.background;
+      ctx.fillStyle = `rgb(${bg.r},${bg.g},${bg.b})`; ctx.fillRect(0, 0, W, H);
+
+      const { P, f, r, u } = basis(cam);
+      const focal = (H / 2) / Math.tan(cam.fov * Math.PI / 360), cx = W / 2, cy = H / 2;
+      const toCam = p => { const v = sub(p, P); return [dot(v, r), dot(v, u), dot(v, f)]; };
+      const proj = c => [cx + c[0] / c[2] * focal, cy - c[1] / c[2] * focal];
+      const screenPoly = world => { const cp = clipNear(world.map(toCam)); return cp.length < 3 ? null : cp.map(proj); };
+
+      // الإضاءة
+      let sun = null;
+      const grounds = [], grids = [], items = [], sprites = [];
+      const walk = (o, M) => {
+        const m = mul(M, localM(o));
+        if (o instanceof DirectionalLight) sun = o;
+        if (o instanceof Mesh) {
+          const g = o.geometry;
+          if (g.plane) grounds.push({ o, wv: g.v.map(p => xf(m, p)) });
+          else if (g.sph) {
+            const c = xf(m, [0, 0, 0]);
+            items.push({ k: 's', c, r: g.sph * colLen(m, 0), mat: o.material, depth: toCam(c)[2] });
+          } else {
+            const wv = g.v.map(p => xf(m, p));
+            const cen = xf(m, [g.v.reduce((a, p) => a + p[0], 0) / g.v.length, g.v.reduce((a, p) => a + p[1], 0) / g.v.length, g.v.reduce((a, p) => a + p[2], 0) / g.v.length]);
+            items.push({ k: 'm', o, wv, cen, mat: o.material, depth: toCam(cen)[2] });
+          }
+        } else if (o instanceof GridHelper) grids.push({ o, m });
+        else if (o instanceof Sprite) sprites.push({ o, c: xf(m, [0, 0, 0]), w: colLen(m, 0), h: colLen(m, 1) });
+        for (const c of o.children) walk(c, m);
+      };
+      walk(scene, ID);
+
+      const L = sun ? norm([sun.position.x - sun.target.position.x, sun.position.y - sun.target.position.y, sun.position.z - sun.target.position.z]) : norm([0.4, 0.85, 0.25]);
+
+      // الأرض
+      for (const g of grounds) {
+        const sp = screenPoly(g.wv);
+        if (!sp) continue;
+        const m = g.o.material.color;
+        ctx.fillStyle = `rgb(${m.r},${m.g},${m.b})`;
+        ctx.beginPath(); sp.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill();
+      }
+      // الشبكة
+      for (const gr of grids) {
+        const { size, div, c1, c2 } = gr.o.grid, h = size / 2, step = size / div;
+        for (const center of [false, true]) {
+          ctx.strokeStyle = center ? `rgb(${c1.r},${c1.g},${c1.b})` : `rgb(${c2.r},${c2.g},${c2.b})`;
+          ctx.lineWidth = 1; ctx.beginPath();
+          for (let i = 0; i <= div; i++) {
+            if ((i === div / 2) !== center) continue;
+            const t = -h + i * step;
+            for (const seg of [[[t, 0, -h], [t, 0, h]], [[-h, 0, t], [h, 0, t]]]) {
+              let a = toCam(xf(gr.m, seg[0])), b = toCam(xf(gr.m, seg[1]));
+              if (a[2] < NEAR && b[2] < NEAR) continue;
+              if (a[2] < NEAR) { const k = (NEAR - a[2]) / (b[2] - a[2]); a = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, NEAR]; }
+              if (b[2] < NEAR) { const k = (NEAR - b[2]) / (a[2] - b[2]); b = [b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, NEAR]; }
+              const pa = proj(a), pb = proj(b); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]);
+            }
+          }
+          ctx.stroke();
+        }
+      }
+      // الظلال
+      if (this.shadowMap.enabled) {
+        const path = new Path2D();
+        for (const it of items) {
+          if (it.k !== 'm' || !it.o.castShadow) continue;
+          for (const face of it.o.geometry.f) {
+            const gp = face.map(i => { const p = it.wv[i], k = p[1] / L[1]; return [p[0] - L[0] * k, 0, p[2] - L[2] * k]; });
+            const sp = screenPoly(gp);
+            if (!sp) continue;
+            let area = 0;
+            for (let i = 0; i < sp.length; i++) { const a = sp[i], b = sp[(i + 1) % sp.length]; area += a[0] * b[1] - b[0] * a[1]; }
+            if (area < 0) sp.reverse();
+            sp.forEach((p, i) => i ? path.lineTo(p[0], p[1]) : path.moveTo(p[0], p[1])); path.closePath();
+          }
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fill(path, 'nonzero');
+      }
+
+      // الأجسام (من الأبعد للأقرب)
+      items.sort((a, b) => b.depth - a.depth);
+      const fog = scene.fog;
+      ctx.lineJoin = 'round';
+      for (const it of items) {
+        if (it.depth < NEAR) continue;
+        if (it.k === 's') {
+          const c = toCam(it.c), p = proj(c), rad = Math.max(1, it.r * focal / c[2]);
+          const m = it.mat.color;
+          ctx.globalAlpha = it.mat.opacity;
+          ctx.fillStyle = `rgb(${m.r},${m.g},${m.b})`;
+          ctx.beginPath(); ctx.arc(p[0], p[1], rad, 0, 6.2832); ctx.fill();
+          ctx.globalAlpha = 1;
+          continue;
+        }
+        const mat = it.mat, faces = [];
+        for (const idx of it.o.geometry.f) {
+          const pts = idx.map(i => it.wv[i]);
+          let n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])));
+          const fc = [0, 0, 0];
+          for (const p of pts) { fc[0] += p[0] / pts.length; fc[1] += p[1] / pts.length; fc[2] += p[2] / pts.length; }
+          if (dot(n, sub(fc, it.cen)) < 0) n = [-n[0], -n[1], -n[2]];
+          if (dot(n, sub(P, fc)) <= 0) continue;
+          const sh = mat.basic ? 1 : 0.62 + 0.5 * Math.max(0, dot(n, L));
+          let col = [clamp(mat.color.r * sh + mat.emissive.r, 0, 255), clamp(mat.color.g * sh + mat.emissive.g, 0, 255), clamp(mat.color.b * sh + mat.emissive.b, 0, 255)];
+          if (fog) {
+            const d = Math.hypot(fc[0] - P[0], fc[1] - P[1], fc[2] - P[2]), k = clamp((d - fog.near) / (fog.far - fog.near), 0, 1) * 0.85;
+            col = [col[0] + (fog.color.r - col[0]) * k, col[1] + (fog.color.g - col[1]) * k, col[2] + (fog.color.b - col[2]) * k];
+          }
+          const cp = clipNear(pts.map(toCam));
+          if (cp.length < 3) continue;
+          faces.push({ sp: cp.map(proj), col: css(col), depth: toCam(fc)[2] });
+        }
+        faces.sort((a, b) => b.depth - a.depth);
+        for (const fa of faces) {
+          ctx.fillStyle = fa.col; ctx.strokeStyle = fa.col; ctx.lineWidth = 0.8;
+          ctx.beginPath(); fa.sp.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        }
+      }
+      // أسماء اللاعبين فوق الدبابات
+      for (const s of sprites) {
+        const c = toCam(s.c);
+        if (c[2] < NEAR) continue;
+        const p = proj(c), w = s.w * focal / c[2], h = s.h * focal / c[2], img = s.o.material.map && s.o.material.map.image;
+        if (img) ctx.drawImage(img, p[0] - w / 2, p[1] - h / 2, w, h);
+      }
+    }
+  }
+
+  window.__MINI3 = true;
+  window.THREE = { Vector3: V3, Vector2: V2, Color: Col, Group, Scene, Fog, HemisphereLight, DirectionalLight,
+    BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, MeshLambertMaterial: MatL, MeshBasicMaterial: MatB,
+    Mesh, GridHelper, SpriteMaterial, Sprite, CanvasTexture, PerspectiveCamera, Plane, Raycaster, Clock, WebGLRenderer: Renderer };
+})();
+</script>
+<script>
 (() => {
   if (typeof THREE === 'undefined') {
     document.getElementById('menuStatus').innerHTML = '⚠️ مكتبة الرسومات ما اتحملتش.<br>اللعبة محتاجة إنترنت. افتحها من رابط GitHub Pages في Chrome، وتأكد إن النت شغال وجرّب تاني.';
     return;
   }
+  if (window.__MINI3) document.getElementById('menuStatus').textContent = 'وضع بدون إنترنت: رسومات مبسّطة، واللعب مع الأصحاب مش متاح.';
   const ARENA = 45, PREFIX = 'tankwar3d-';
   const PCOL = [0x4a8f2a, 0x2e6fd8, 0xe6c229, 0x9b59b6, 0x1abc9c, 0xecf0f1, 0xff69b4, 0x8d6e63];
   const T = (grp, flag, name, tag, desc, hp, speed, reload, dmg, bs, sc, bl, x = {}) =>
@@ -224,10 +515,17 @@
     mapMeshes.forEach(m => { scene.remove(m); m.geometry.dispose(); m.material.dispose(); });
     mapMeshes = []; obstacles.length = 0;
     const W = ARENA * 2 + 4;
-    addBox(0, -ARENA - 3, W, 6, 3, 0x6b6b6b);
-    addBox(0, ARENA + 3, W, 6, 3, 0x6b6b6b);
-    addBox(-ARENA - 3, 0, 6, W, 3, 0x6b6b6b);
-    addBox(ARENA + 3, 0, 6, W, 3, 0x6b6b6b);
+    const addWall = (cx, cz, w, d) => {
+      const len = Math.max(w, d), n = Math.ceil(len / 12), seg = len / n;
+      for (let i = 0; i < n; i++) {
+        const off = -len / 2 + seg * (i + 0.5);
+        if (w > d) addBox(cx + off, cz, seg, d, 3, 0x6b6b6b); else addBox(cx, cz + off, w, seg, 3, 0x6b6b6b);
+      }
+    };
+    addWall(0, -ARENA - 3, W, 6);
+    addWall(0, ARENA + 3, W, 6);
+    addWall(-ARENA - 3, 0, 6, W);
+    addWall(ARENA + 3, 0, 6, W);
     const R = rng(seed), cols = [0x7a7468, 0x8b6b4a, 0x5f6b5a];
     for (let i = 0; i < 18; i++) {
       const x = (R() * 2 - 1) * (ARENA - 8), z = (R() * 2 - 1) * (ARENA - 8);
