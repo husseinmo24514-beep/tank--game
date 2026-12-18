@@ -6,7 +6,7 @@
 <title>حرب الدبابات 3D</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%;overflow:hidden;background:#111;font-family:Tahoma,Arial,sans-serif;color:#fff}
+  html,body{touch-action:none;-webkit-text-size-adjust:100%;height:100%;overflow:hidden;background:#111;font-family:Tahoma,Arial,sans-serif;color:#fff}
   canvas{display:block;cursor:none}
   body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   input{-webkit-user-select:text;user-select:text}
@@ -38,16 +38,23 @@
   .code{font-size:60px;letter-spacing:10px;color:#ffd84a;font-weight:bold}
   .small{font-size:14px;color:#aaa;word-break:break-all}
   #menuStatus{color:#ffb84a;min-height:24px}
-  #micBtn{position:fixed;top:76px;left:12px;white-space:nowrap;z-index:20;font-size:16px;padding:9px 18px;background:#555;box-shadow:0 2px 8px #000}
+  #micBtn{position:fixed;top:76px;right:10px;white-space:nowrap;z-index:20;font-size:16px;padding:9px 18px;background:#555;box-shadow:0 2px 8px #000}
   #micBtn.on{background:#2fa84f}
-  #mini{position:fixed;top:76px;left:50%;transform:translateX(-50%);width:120px;height:120px;border:2px solid rgba(255,255,255,.6);border-radius:8px;pointer-events:none;display:none;z-index:6}
+  #mini{position:fixed;top:76px;left:10px;width:120px;height:120px;border:2px solid rgba(255,255,255,.6);border-radius:8px;pointer-events:none;display:none;z-index:6}
   @media (max-width:800px){#hud{font-size:13px;padding:8px 10px;gap:5px}#hud span{padding:3px 8px}}
-  @media (max-height:430px){.stick{width:120px;height:120px;bottom:16px}#aimStick{width:110px;height:110px;bottom:124px;right:14px}#fireBtn{width:90px;height:90px;bottom:16px;right:20px}#mini{width:100px;height:100px}}
-  .tbtn{font-size:14px;padding:8px 12px;background:#2b3a2b;border:2px solid #555;line-height:1.5;min-width:112px}
+  @media (max-height:430px){.stick{width:120px;height:120px;bottom:16px}#aimStick{width:110px;height:110px;bottom:124px;right:14px}#fireBtn{width:90px;height:90px;bottom:16px;right:20px}#mini{width:100px;height:100px;top:46px}#micBtn{top:46px;font-size:14px;padding:6px 12px}#typeRow{max-height:100px}.tbtn{min-width:82px;padding:3px 6px}.tbtn span{font-size:16px!important}}
+  .tbtn{font-size:13px;padding:6px 8px;background:#2b3a2b;border:2px solid #555;line-height:1.45;min-width:92px}
+  .tab{font-size:15px;padding:6px 16px;background:#333}
+  .tab.sel{background:#5fb832}
+  #typeRow{max-height:190px;overflow-y:auto;max-width:94vw;touch-action:pan-y}
+  #typeInfo{color:#ffd84a;font-size:15px}
   .tbtn:hover{background:#3b5a2b}
   .tbtn.sel{border-color:#ffd84a;background:#4a6a2a}
   .tbtn small{color:#cfd8c0}
-  .overlay{overflow-y:auto;justify-content:safe center}
+  .overlay{overflow-y:auto;justify-content:flex-start;touch-action:pan-y}
+  .overlay>:first-child{margin-top:auto}
+  .overlay>:last-child{margin-bottom:auto}
+  @media (max-height:760px){#menu p{display:none}#menu h1{font-size:30px}}
   @media (max-height:430px){.overlay h1{font-size:26px}.overlay p{font-size:14px;line-height:1.6}.overlay{gap:8px}}
   .hidden{display:none!important}
 </style>
@@ -73,7 +80,9 @@
     على الموبايل: لف الشاشة أفقي، وهتلاقي عصا حركة وعصا تصويب وزر ضرب.<br>دمّروا كل دبابات الأعداء في كل موجة. العبوا لوحدك أو مع أصحابك (تعاوني).
   </p>
   <div class="small">اختار نوع دبابتك:</div>
+  <div id="typeTabs" class="row"></div>
   <div id="typeRow" class="row"></div>
+  <div id="typeInfo" class="small"></div>
   <div class="row">
     <button id="soloBtn">لعب فردي</button>
     <button id="hostBtn" class="alt">إنشاء غرفة مع الأصحاب</button>
@@ -83,6 +92,7 @@
     <button id="joinBtn" class="alt">انضم لغرفة</button>
   </div>
   <div id="menuStatus"></div>
+  <div class="small">الإصدار 5 — لو مش شايف تبويبات الدبابات فوق، يبقى ده الملف القديم</div>
 </div>
 
 <div id="lobby" class="overlay hidden">
@@ -114,14 +124,45 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script>
+  window.THREE || document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');
+  window.Peer || document.write('<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');
+</script>
+<script>
 (() => {
+  if (typeof THREE === 'undefined') {
+    document.getElementById('menuStatus').innerHTML = '⚠️ مكتبة الرسومات ما اتحملتش.<br>اللعبة محتاجة إنترنت. افتحها من رابط GitHub Pages في Chrome، وتأكد إن النت شغال وجرّب تاني.';
+    return;
+  }
   const ARENA = 45, PREFIX = 'tankwar3d-';
   const PCOL = [0x4a8f2a, 0x2e6fd8, 0xe6c229, 0x9b59b6, 0x1abc9c, 0xecf0f1, 0xff69b4, 0x8d6e63];
+  const T = (grp, flag, name, tag, desc, hp, speed, reload, dmg, bs, sc, bl, x = {}) =>
+    Object.assign({ player: 1, grp, flag, name, tag, desc, hp, speed, reload, dmg, bs, life: 2, sc, bl, pts: 100 }, x);
   const TYPES = {
-    light:  { player: 1, name: 'خفيفة',  desc: 'سريعة وضعيفة',      hp: 4,  speed: 12,  reload: 0.28, dmg: 1, bs: 42, life: 2,   sc: 0.85, bl: 2.4, pts: 100 },
-    medium: { player: 1, name: 'متوسطة', desc: 'متوازنة',           hp: 6,  speed: 9,   reload: 0.45, dmg: 1, bs: 42, life: 2,   sc: 1,    bl: 2.4, pts: 100 },
-    heavy:  { player: 1, name: 'ثقيلة',  desc: 'بطيئة وقوية',       hp: 10, speed: 6,   reload: 0.85, dmg: 2, bs: 38, life: 2,   sc: 1.25, bl: 2.8, bw: 1.5, pts: 100 },
-    sniper: { player: 1, name: 'قناص',   desc: 'طلقة قوية وبعيدة', hp: 4,  speed: 8,   reload: 1.2,  dmg: 3, bs: 80, life: 2.2, sc: 1,    bl: 3.8, pts: 100 },
+    // حديثة
+    k2:         T('m', '🇰🇷', 'K2 بلاك بانثر', 'K2', 'متوازنة: سريعة ونيرانها ممتازة', 7, 10, 0.4, 1, 55, 1, 2.8),
+    leopard:    T('m', '🇩🇪', 'ليوبارد 2A8', 'ليوبارد', 'قوة نارية عالية ودرع متين', 8, 8.5, 0.55, 2, 50, 1.05, 3.0),
+    abrams:     T('m', '🇺🇸', 'إم1 أبرامز', 'أبرامز', 'ثقيلة قوية: طلقتها بتضرب بقوة', 9, 8, 0.65, 2, 48, 1.15, 3.0),
+    challenger: T('m', '🇬🇧', 'تشالنجر 2', 'تشالنجر', 'أقوى درع في اللعبة، بس بطيئة', 12, 5.5, 0.9, 2, 45, 1.25, 2.8, { bw: 1.3 }),
+    leclerc:    T('m', '🇫🇷', 'لوكليرك', 'لوكليرك', 'خفيفة وسريعة بتلقيم آلي: نار متتابعة', 5, 11, 0.3, 1, 50, 0.95, 2.6),
+    type10:     T('m', '🇯🇵', 'تايب-10', 'تايب-10', 'رشيقة ودقيقة: طلقة سريعة جداً', 6, 11, 0.5, 1, 70, 0.9, 2.8),
+    t90:        T('m', '🇷🇺', 'T-90', 'T-90', 'تلقيم آلي: نار سريعة ودرع متوسط', 6, 9, 0.32, 1, 48, 1, 2.6),
+    t14:        T('m', '🇷🇺', 'أرماتا T-14', 'T-14', 'مستقبلية: سريعة وطلقتها قوية', 7, 9.5, 0.5, 2, 62, 1.05, 3.0),
+    type99:     T('m', '🇨🇳', 'النوع 99', 'نوع 99', 'بتضرب طلقتين مع بعض', 7, 9, 0.55, 1, 50, 1.05, 2.8, { multi: 2 }),
+    merkava:    T('m', '🇮🇱', 'ميركافا', 'ميركافا', 'حماية الطاقم: درع عالي وبتتعالج ببطء', 10, 6.5, 0.75, 2, 46, 1.2, 2.8, { regen: 12 }),
+    // كلاسيكية
+    ramses:     T('c', '🇪🇬', 'رمسيس 2 (مصر)', 'رمسيس 2', 'مطوّرة محلياً: متوازنة وحركتها كويسة', 7, 8.5, 0.45, 1, 48, 1, 2.6),
+    m60:        T('c', '🇺🇸', 'إم-60', 'M60', 'كلاسيكية صلبة', 7, 8, 0.55, 1, 46, 1.05, 2.6),
+    t55:        T('c', '🇷🇺', 'T-55', 'T-55', 'رخيصة وسريعة نسبياً', 5, 9, 0.5, 1, 44, 0.95, 2.4),
+    t72:        T('c', '🇷🇺', 'T-72', 'T-72', 'تلقيم آلي ونار سريعة بس درعها خفيف', 5, 9.5, 0.32, 1, 46, 0.95, 2.4),
+    t34:        T('c', '🇷🇺', 'T-34', 'T-34', 'أسطورية: خفيفة وسريعة', 4, 10.5, 0.4, 1, 42, 0.9, 2.4),
+    sherman:    T('c', '🇺🇸', 'إم4 شيرمان', 'شيرمان', 'بسيطة ومتوازنة', 5, 8.5, 0.5, 1, 42, 0.95, 2.4),
+    mark1:      T('c', '🇬🇧', 'مارك-1 (أول دبابة)', 'مارك-1', 'ضخمة وبطيئة جداً بس قوية', 10, 3.8, 1.0, 2, 36, 1.35, 2.4, { bw: 1.3 }),
+    // متخصصة
+    command:    T('s', '📡', 'دبابة قيادة', 'قيادة', 'بتعالج زمايلها اللي حواليها كل 6 ثواني', 6, 8.5, 0.6, 1, 44, 1, 2.6, { heal: 1, ex: 'cmd' }),
+    mineclr:    T('s', '⛏️', 'كاسحة ألغام', 'كاسحة', 'درع ثقيل ومحراث قدامها', 11, 5, 0.8, 1, 42, 1.2, 2.4, { ex: 'plow' }),
+    bridge:     T('s', '🌉', 'ناصبة جسور', 'جسور', 'خفيفة وسريعة وعليها جسر', 5, 11, 0.5, 1, 44, 1.1, 2.4, { ex: 'bridge' }),
+    flame:      T('s', '🔥', 'قاذف لهب', 'لهب', 'مدى قصير ونار متواصلة', 7, 8.5, 0.18, 1, 26, 1, 1.8, { life: 0.5, spread: 0.3, bc: 0xd35400 }),
+    // أعداء
     scout:  { name: 'استطلاع', hp: 1, speed: 8,   reload: 2.2, dmg: 1, bs: 42, life: 2, sc: 0.8, bl: 2.4, pts: 100, col: 0xe67e22 },
     grunt:  { name: 'عادية',   hp: 2, speed: 4.5, reload: 2.6, dmg: 1, bs: 42, life: 2, sc: 1,   bl: 2.4, pts: 100, col: 0xc0392b },
     brute:  { name: 'عملاقة',  hp: 4, speed: 3.2, reload: 2.8, dmg: 2, bs: 38, life: 2, sc: 1.3, bl: 2.8, bw: 1.4, pts: 250, col: 0x7b241c }
@@ -219,7 +260,7 @@
   let nextPid = 1, myPid = 0, mapSeed = 1;
   let state = 'menu';               // menu | wait | play | over
   let score = 0, wave = 0, best = 0, clearedTimer = -1, wasAlive = false;
-  let myType = 'medium';
+  let myType = 'k2';
   try { const v = localStorage.getItem('tankType'); if (TYPES[v] && TYPES[v].player) myType = v; } catch (e) {}
   try { best = +localStorage.getItem('tankBest') || 0; } catch (e) {}
   const evq = [];                   // أحداث (انفجارات/صوت/رسائل) تتبعت للأصحاب
@@ -290,25 +331,29 @@
     const bl = spec.bl, bw = spec.bw || 1;
     const bGeo = new THREE.CylinderGeometry(0.15 * bw, 0.18 * bw, bl, 10);
     bGeo.rotateX(Math.PI / 2);
-    add(turret, bGeo, mat(0x333333), 0, 0.1, 1.7 + (bl - 2.4) / 2);
+    add(turret, bGeo, mat(spec.bc || 0x333333), 0, 0.1, 1.7 + (bl - 2.4) / 2);
     g.add(turret);
+    if (spec.ex === 'plow') add(g, new THREE.BoxGeometry(2.8, 0.6, 0.6), mat(0x555555), 0, 0.45, 2.2);
+    if (spec.ex === 'bridge') add(g, new THREE.BoxGeometry(2, 0.3, 4.2), mat(0x7a6a3a), 0, 1.7, 0);
+    if (spec.ex === 'cmd') add(g, new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), mat(0x222222), 0.6, 2.3, -0.9);
     g.scale.setScalar(spec.sc);
     scene.add(g);
     return { g, turret, mats };
   }
 
   function newTank(o) {
-    const spec = TYPES[o.type] || TYPES.medium;
+    const spec = TYPES[o.type] || TYPES.k2;
     const hp0 = o.hp !== undefined ? o.hp : spec.hp;
     const t = Object.assign(makeTank(o.col, spec), {
-      id: o.id !== undefined ? o.id : ++idc, pid: o.pid, isP: o.pid >= 0, col: o.col, type: o.type || 'medium',
+      id: o.id !== undefined ? o.id : ++idc, pid: o.pid, isP: o.pid >= 0, col: o.col, type: o.type || 'k2',
       x: o.x, z: o.z, h: o.h || 0, aim: o.aim || 0, tx: o.x, tz: o.z, th: o.h || 0, ta: o.aim || 0,
       hp: hp0, maxhp: Math.max(hp0, spec.hp), r: 1.8 * spec.sc, cd: 0, flash: 0, alive: true,
       speed: o.speed || spec.speed, reload: spec.reload, dmg: spec.dmg, bs: spec.bs, life: spec.life,
-      tip: (2.9 + (spec.bl - 2.4)) * spec.sc, pts: spec.pts, st: 0, sd: 1
+      tip: (2.9 + (spec.bl - 2.4)) * spec.sc, pts: spec.pts, st: 0, sd: 1,
+      multi: spec.multi || 1, spread: spec.spread !== undefined ? spec.spread : 0.02, heal: !!spec.heal, regen: spec.regen || 0
     });
     if (t.isP) {
-      const sp = makeLabel((t.pid === myPid ? 'أنت' : 'لاعب ' + (t.pid + 1)) + ' • ' + spec.name);
+      const sp = makeLabel((t.pid === myPid ? 'أنت' : 'لاعب ' + (t.pid + 1)) + ' • ' + (spec.tag || spec.name));
       sp.position.y = 3.8; t.g.add(sp);
     }
     tanks.push(t);
@@ -391,13 +436,16 @@
   function fire(t, spread = 0) {
     if (t.cd > 0 || !t.alive) return;
     t.cd = t.reload;
-    const a = t.aim + (Math.random() - 0.5) * spread;
-    const m = new THREE.Mesh(bulletGeo, t.isP ? matP : matE);
-    const sx = t.x + Math.sin(a) * t.tip, sz = t.z + Math.cos(a) * t.tip;
-    m.position.set(sx, 1.4, sz);
-    scene.add(m);
-    bullets.push({ id: ++idc, m, x: sx, z: sz, vx: Math.sin(a) * t.bs, vz: Math.cos(a) * t.bs, owner: t, dmg: t.dmg, life: t.life });
-    boom(sx, 1.4, sz, 4, 0.5, 0xffcc66);
+    const n = t.multi || 1;
+    for (let i = 0; i < n; i++) {
+      const a = t.aim + (Math.random() - 0.5) * spread + (n > 1 ? (i - (n - 1) / 2) * 0.08 : 0);
+      const m = new THREE.Mesh(bulletGeo, t.isP ? matP : matE);
+      const sx = t.x + Math.sin(a) * t.tip, sz = t.z + Math.cos(a) * t.tip;
+      m.position.set(sx, 1.4, sz);
+      scene.add(m);
+      bullets.push({ id: ++idc, m, x: sx, z: sz, vx: Math.sin(a) * t.bs, vz: Math.cos(a) * t.bs, owner: t, dmg: t.dmg, life: t.life });
+      if (i === 0) boom(sx, 1.4, sz, 4, 0.5, 0xffcc66);
+    }
     sfx(t.isP ? 220 : 150, 0.18, 'sawtooth', 0.05);
   }
 
@@ -425,7 +473,7 @@
     do {
       x = (Math.random() * 2 - 1) * 10; z = (Math.random() * 2 - 1) * 10;
     } while ((hitsObstacle(x, z, 2.6) || tanks.some(o => o.alive && Math.hypot(o.x - x, o.z - z) < 4)) && ++tries < 60);
-    const type = pid === 0 ? myType : ((peers.get(pid) || {}).type || 'medium');
+    const type = pid === 0 ? myType : ((peers.get(pid) || {}).type || 'k2');
     return newTank({ pid, x, z, col: PCOL[pid % PCOL.length], type });
   }
 
@@ -596,13 +644,26 @@
         if (!inp) continue;
         if (inp.ix || inp.iz) drive(t, Math.atan2(inp.ix, inp.iz), dt);
         t.aim = inp.aim;
-        if (inp.fire) fire(t, 0.02);
+        if (inp.fire) fire(t, t.spread);
       }
     }
     const targets = tanks.filter(t => t.alive && t.isP);
     for (const t of tanks) {
       if (!t.alive) continue;
       t.cd -= dt;
+      if (state === 'play' && t.isP) {
+        if (t.heal) {
+          t.hcd = (t.hcd || 0) - dt;
+          if (t.hcd <= 0) {
+            t.hcd = 6;
+            for (const o of tanks) if (o.alive && o.isP && o !== t && o.hp < o.maxhp && Math.hypot(o.x - t.x, o.z - t.z) < 14) { o.hp++; boom(o.x, 2, o.z, 6, 0.5, 0x55ff88); }
+          }
+        }
+        if (t.regen) {
+          t.rcd = (t.rcd || 0) - dt;
+          if (t.rcd <= 0) { t.rcd = t.regen; if (t.hp < t.maxhp) { t.hp++; boom(t.x, 2, t.z, 6, 0.5, 0x55ff88); } }
+        }
+      }
       if (!t.isP && state === 'play' && targets.length) updateEnemy(t, dt, targets);
       syncTank(t, dt);
     }
@@ -769,7 +830,7 @@
     let rec = null;
     conn.on('open', () => {
       const pid = nextPid++;
-      rec = { pid, conn, type: 'medium', inp: { ix: 0, iz: 0, aim: 0, fire: false } };
+      rec = { pid, conn, type: 'k2', inp: { ix: 0, iz: 0, aim: 0, fire: false } };
       peers.set(pid, rec);
       conn.send({ t: 'hello', pid, seed: mapSeed });
       sendRoster();
@@ -778,7 +839,7 @@
     conn.on('data', d => {
       if (!rec || !d) return;
       if (d.t === 'hi') {
-        rec.type = TYPES[d.type] && TYPES[d.type].player ? d.type : 'medium';
+        rec.type = TYPES[d.type] && TYPES[d.type].player ? d.type : 'k2';
         if (state === 'play' && !tanks.some(o => o.pid === rec.pid && o.alive)) {
           spawnPlayer(rec.pid); say('لاعب ' + (rec.pid + 1) + ' دخل اللعبة 👋');
         }
@@ -854,18 +915,29 @@
   }, 33);
 
   // ================= الأزرار =================
+  const GRP = { m: 'حديثة', c: 'كلاسيكية', s: 'متخصصة' };
+  let curGrp = (TYPES[myType] && TYPES[myType].grp) || 'm';
   function buildTypeRow() {
-    const row = $('typeRow');
-    row.innerHTML = '';
+    const tabs = $('typeTabs'), row = $('typeRow');
+    tabs.innerHTML = ''; row.innerHTML = '';
+    for (const g in GRP) {
+      const b = document.createElement('button');
+      b.className = 'tab' + (g === curGrp ? ' sel' : '');
+      b.textContent = GRP[g];
+      b.onclick = () => { curGrp = g; buildTypeRow(); };
+      tabs.appendChild(b);
+    }
     for (const k in TYPES) {
       const T = TYPES[k];
-      if (!T.player) continue;
+      if (!T.player || T.grp !== curGrp) continue;
       const b = document.createElement('button');
       b.className = 'tbtn' + (k === myType ? ' sel' : '');
-      b.innerHTML = `<b>${T.name}</b><br>❤ ${T.hp} • 💥 ${T.dmg}<br><small>${T.desc}</small>`;
+      b.innerHTML = `<span style="font-size:22px">${T.flag}</span><br><b>${T.name}</b><br><small>❤${T.hp} 💥${T.dmg} ⚡${T.speed}</small>`;
       b.onclick = () => { myType = k; try { localStorage.setItem('tankType', k); } catch (e) {} buildTypeRow(); };
       row.appendChild(b);
     }
+    const M = TYPES[myType];
+    $('typeInfo').textContent = M.flag + ' ' + M.name + ' — ' + M.desc;
   }
   buildTypeRow();
   $('soloBtn').onclick = () => { net.mode = 'solo'; myPid = 0; startGame(); };
@@ -941,6 +1013,16 @@
     sun.target.position.set(camTarget.x, 0, camTarget.z);
     renderer.render(scene, camera);
   }
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', e => {
+    const n = Date.now();
+    if (n - lastTouchEnd < 400 && e.target.tagName !== 'INPUT') e.preventDefault();
+    lastTouchEnd = n;
+  }, { passive: false });
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach(ev =>
+    document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+
   buildMap(1);
   loop();
 })();
