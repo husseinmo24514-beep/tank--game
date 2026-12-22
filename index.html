@@ -57,12 +57,16 @@
   .overlay>:last-child{margin-bottom:auto}
   @media (max-height:760px){#menu p{display:none}#menu h1{font-size:30px}}
   @media (max-height:430px){.overlay h1{font-size:26px}.overlay p{font-size:14px;line-height:1.6}.overlay{gap:8px}}
+  #gearBtn{position:fixed;top:204px;left:10px;z-index:6;font-size:20px;padding:6px 14px}
+  @media (max-height:430px){#gearBtn{top:154px;font-size:17px;padding:4px 12px}}
+  #autoBtn.on{background:#2fa84f}
+  #autoTag{background:rgba(47,168,79,.7)!important}
   .hidden{display:none!important}
 </style>
 </head>
 <body>
 <div id="hud">
-  <span id="hp"></span><span id="wave"></span><span id="score"></span><span id="best"></span><span id="players"></span><span id="room" class="hidden"></span>
+  <span id="hp"></span><span id="wave"></span><span id="score"></span><span id="best"></span><span id="players"></span><span id="room" class="hidden"></span><span id="autoTag" class="hidden">🎯 ضرب تلقائي</span>
 </div>
 <div id="banner"></div>
 <div id="cross"></div>
@@ -73,6 +77,7 @@
   <div id="fireBtn">🔥<br>اضرب</div>
 </div>
 <button id="micBtn" class="hidden">🎤 فعّل الميكروفون</button>
+<button id="gearBtn" class="gray hidden">⚙️</button>
 
 <div id="menu" class="overlay">
   <h1>🪖 حرب الدبابات</h1>
@@ -92,6 +97,7 @@
     <input id="roomInput" maxlength="4" placeholder="الكود" autocomplete="off">
     <button id="joinBtn" class="alt">انضم لغرفة</button>
   </div>
+  <div class="row"><button id="settingsBtn" class="gray">⚙️ الإعدادات</button></div>
   <div id="menuStatus"></div>
   <div class="small">الإصدار 5 — لو مش شايف تبويبات الدبابات فوق، يبقى ده الملف القديم</div>
 </div>
@@ -120,6 +126,13 @@
   <p id="finalText"></p>
   <button id="restartBtn">العب تاني</button>
   <button id="overMenuBtn" class="gray">القائمة الرئيسية</button>
+</div>
+
+<div id="settings" class="overlay hidden">
+  <h1>⚙️ الإعدادات</h1>
+  <div class="row"><button id="autoBtn" class="gray">🎯 الضرب التلقائي: مقفول</button></div>
+  <p>لما يكون شغّال، دبابتك بتضرب لوحدها بمجرد ما تصوّب على دبابة عدو في مدى الطلقة ومن غير عائق في النص. لو مقفول بتضرب بالزرار بس.<br>على الكمبيوتر: مفتاح <kbd>F</kbd> بيفتحه ويقفله بسرعة.</p>
+  <button id="settingsClose">رجوع</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -586,6 +599,7 @@ if (!window.THREE) (function () {
     $('touch').classList.toggle('hidden', !(touchMode && state === 'play'));
     $('cross').style.display = state === 'play' && !touchMode ? 'block' : 'none';
     $('mini').style.display = state === 'play' ? 'block' : 'none';
+    $('gearBtn').classList.toggle('hidden', state !== 'play');
   }
   function setState(s) { state = s; applyTouchUI(); }
   function screens(which) { ['menu', 'lobby', 'waitOv', 'over'].forEach(hide); if (which) show(which); }
@@ -846,6 +860,7 @@ if (!window.THREE) (function () {
     const k = e.key.toLowerCase();
     keys[k] = true;
     if (k === ' ') { firing = true; e.preventDefault(); }
+    if (k === 'f' && !e.repeat && state === 'play') { setAuto(!autoFire); showBanner('الضرب التلقائي: ' + (autoFire ? 'شغّال' : 'مقفول')); }
   });
   addEventListener('keyup', e => {
     const k = e.key.toLowerCase();
@@ -896,11 +911,50 @@ if (!window.THREE) (function () {
   const fbEnd = () => { touchFire = false; fb.classList.remove('down'); };
   fb.addEventListener('pointerup', fbEnd); fb.addEventListener('pointercancel', fbEnd);
 
+  // ----- الضرب التلقائي -----
+  let autoFire = false, settingsOpen = false;
+  try { autoFire = localStorage.getItem('tankAuto') === '1'; } catch (e) {}
+  function setAuto(v) {
+    autoFire = v;
+    try { localStorage.setItem('tankAuto', v ? '1' : '0'); } catch (e) {}
+    $('autoBtn').textContent = '🎯 الضرب التلقائي: ' + (v ? 'شغّال' : 'مقفول');
+    $('autoBtn').classList.toggle('on', v);
+    $('autoTag').classList.toggle('hidden', !v);
+  }
+  function clearShot(x0, z0, x1, z1) {   // مفيش حيطة أو صخرة في النص
+    const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 1.5);
+    for (let i = 1; i < n; i++) {
+      const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
+      for (const o of obstacles) if (Math.abs(x - o.x) < o.hw && Math.abs(z - o.z) < o.hd) return false;
+    }
+    return true;
+  }
+  function autoFireWanted() {
+    if (!autoFire || state !== 'play') return false;
+    const me = myTank();
+    if (!me) return false;
+    const range = Math.min(me.bs * me.life, 50);
+    for (const t of tanks) {
+      if (!t.alive || t.isP) continue;
+      const dx = t.x - me.x, dz = t.z - me.z, d = Math.hypot(dx, dz);
+      if (d > range || d < 0.1) continue;
+      if (Math.abs(angDiff(localAim, Math.atan2(dx, dz))) > Math.atan2(t.r * 0.9, d) + 0.03) continue;
+      if (clearShot(me.x, me.z, t.x, t.z)) return true;
+    }
+    return false;
+  }
+  const openSettings = () => { settingsOpen = true; show('settings'); };
+  const closeSettings = () => { settingsOpen = false; hide('settings'); };
+  $('settingsBtn').onclick = openSettings;
+  $('gearBtn').onclick = openSettings;
+  $('settingsClose').onclick = closeSettings;
+  $('autoBtn').onclick = () => setAuto(!autoFire);
+
   function readInput() {
     let ix = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
     let iz = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
     if (Math.hypot(touchMove.x, touchMove.y) > 0.25) { ix = touchMove.x; iz = touchMove.y; }
-    return { ix, iz, aim: localAim, fire: firing || touchFire };
+    return { ix, iz, aim: localAim, fire: firing || touchFire || autoFireWanted() };
   }
   const myTank = () => tanks.find(t => t.pid === myPid && t.alive);
   const focusTank = () => myTank() || tanks.find(t => t.isP && t.alive);
@@ -1292,7 +1346,8 @@ if (!window.THREE) (function () {
     requestAnimationFrame(loop);
     const dt = Math.min(clock.getDelta(), 0.033);
     if (state === 'play' || state === 'over') {
-      if (net.mode === 'client') clientTick(dt); else { update(dt); waveLogic(dt); }
+      if (net.mode === 'client') clientTick(dt);
+      else if (!(settingsOpen && net.mode === 'solo')) { update(dt); waveLogic(dt); }
     }
     tickFlash(dt); updateParticles(dt);
     if (state === 'play') {
@@ -1321,6 +1376,7 @@ if (!window.THREE) (function () {
   ['gesturestart', 'gesturechange', 'gestureend', 'dblclick'].forEach(ev =>
     document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 
+  setAuto(autoFire);
   buildMap(1);
   loop();
 })();
